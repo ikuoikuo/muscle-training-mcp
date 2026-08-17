@@ -99,8 +99,9 @@ users          (id, email UNIQUE, name, created_at)
 allowed_emails (email PK, invited_at)
 exercises      (id, user_id NULL, name, aliases JSON, body_part, equipment, created_at)
                -- user_id が NULL ならプリセット、値が入っていればそのユーザーの追加種目
-workout_sets   (id, user_id, exercise_id, performed_on DATE, weight_kg REAL,
+workout_sets   (id, user_id, exercise_id, performed_on DATE, weight_kg REAL NULL,
                 reps INTEGER, set_index INTEGER, created_at)
+               -- weight_kg が NULL なら自重種目（懸垂等）。0kg と区別するため NULL を予約する
 oauth_clients / oauth_tokens  -- OAuth 用。採用ライブラリの想定スキーマに合わせる
 ```
 
@@ -115,6 +116,7 @@ oauth_clients / oauth_tokens  -- OAuth 用。採用ライブラリの想定ス�
 - **「3セット」は3行として保存する**（`set_index` = 1, 2, 3）。`sets` を1カラムにすると「100kg×5,4,3」のようにセットごとにレップが違うケースを表現できない。MCP ツール側で `sets: 3` のショートハンドを受けて3行に展開する
 - `set_index` は `(user_id, exercise_id, performed_on)` の中での 1 始まりの連番
 - `weight_kg` は REAL（0.5kg 刻みを許容）
+- **`weight_kg` は NULL 許容にする。** NULL は「自重種目」の意味に予約する。0kg と自重を同じ値で表すと後から区別できず、カラムを NOT NULL で作ってしまうと自重種目を入れる時点でマイグレーションが必要になる。**自重種目を v1 の機能として出すかは未決（FUJ-663 で確認中）だが、スキーマだけ先に許容側で作る**
 - `performed_on` は **JST の暦日**。UTC 変換で日付がずれないよう注意する
 
 ## 6. MCP ツール（4つ）
@@ -177,13 +179,22 @@ oauth_clients / oauth_tokens  -- OAuth 用。採用ライブラリの想定ス�
 | 画面 | 内容 |
 |---|---|
 | ログイン | Google ボタン1つ |
-| 記録入力 | 種目選択 → 重量・レップをステッパーで入力 → 「+1セット」。**前回値をプリフィル** |
+| 記録入力 | 種目選択 → 重量・レップをステッパーで入力 → 「+1セット」。**前回値をプリフィル**。今日のセット一覧を下に表示し、**各行から削除できる** |
 | 履歴 | 日付別のリスト |
 | 種目別履歴 | 重量ごとの最高レップ |
 
 **グラフは v1 対象外**（「記録と参照だけ」を素直に取ると数値リストで足りる）。
 
 スマホの縦画面を基準に設計する。片手で、ジムで、素早く入力できることを優先する。
+
+### UI に必要な操作（デザイン確定後に追記）
+
+FUJ-669 で確定した画面設計に含まれるため、v1 の対象とする。
+
+- **セット削除** — 入力ミスはジムで必ず起きるので、記録入力画面の「今日のセット」各行から1セット単位で削除できる。削除は確認を挟む。**MCP 側に削除ツールは作らない**（UI で足りる。チャットからの誤削除リスクを負う理由がない）
+- **ユーザー種目の追加** — 種目選択シートの中から追加する。専用画面は作らない（§2 の「プリセット＋ユーザー追加可」を満たす最小の導線）
+
+この2つは §6 の MCP ツールには含まれず、UI 用 API（FUJ-665）側で提供する。
 
 ## 8. v1 でやらないこと
 
