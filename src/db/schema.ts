@@ -37,7 +37,7 @@ export const workoutSets = sqliteTable("workout_sets", {
   userId: integer("user_id").notNull().references(() => users.id),
   exerciseId: integer("exercise_id").notNull().references(() => exercises.id),
   performedOn: text("performed_on").notNull(),
-  weightKg: real("weight_kg").notNull(),
+  weightKg: real("weight_kg"),
   reps: integer("reps").notNull(),
   setIndex: integer("set_index").notNull(),
   createdAt: text("created_at").notNull().default(sql`(current_timestamp)`),

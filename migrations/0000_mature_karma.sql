@@ -27,7 +27,7 @@ CREATE TABLE `workout_sets` (
 	`user_id` integer NOT NULL,
 	`exercise_id` integer NOT NULL,
 	`performed_on` text NOT NULL,
-	`weight_kg` real NOT NULL,
+	`weight_kg` real,
 	`reps` integer NOT NULL,
 	`set_index` integer NOT NULL,
 	`created_at` text DEFAULT (current_timestamp) NOT NULL,

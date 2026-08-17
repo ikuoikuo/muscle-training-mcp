@@ -1,6 +1,6 @@
 {
-  "id": "73cfdf8d-627e-48e3-baaf-e259afa8568f",
-  "prevId": "779f2418-4d13-4361-b6ba-adcb559d9b3f",
+  "id": "fccdc16b-b783-4fed-a6e2-3b968ff0d7f3",
+  "prevId": "e0983e49-a22e-496d-9d1b-cdbb292b7008",
   "version": "6",
   "dialect": "sqlite",
   "tables": {
@@ -185,7 +185,7 @@
           "name": "weight_kg",
           "type": "real",
           "primaryKey": false,
-          "notNull": true,
+          "notNull": false,
           "autoincrement": false
         },
         "reps": {

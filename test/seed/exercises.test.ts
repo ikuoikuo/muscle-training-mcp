@@ -43,4 +43,10 @@ describe("exercisePresets", () => {
       }
     }
   });
+
+  test("excludes bodyweight exercises pending the FUJ-663 decision", () => {
+    for (const preset of exercisePresets) {
+      expect(preset.equipment).not.toBe("bodyweight");
+    }
+  });
 });

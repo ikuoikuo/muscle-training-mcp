@@ -55,18 +55,6 @@ export const exercisePresets: ExercisePreset[] = [
     bodyPart: "chest",
     equipment: "machine",
   },
-  {
-    name: "ディップス",
-    aliases: ["dips", "チェストディップス"],
-    bodyPart: "chest",
-    equipment: "bodyweight",
-  },
-  {
-    name: "プッシュアップ",
-    aliases: ["腕立て伏せ", "腕立て", "push up", "プッシュアップ（腕立て）"],
-    bodyPart: "chest",
-    equipment: "bodyweight",
-  },
 
   // 背中
   {
@@ -110,12 +98,6 @@ export const exercisePresets: ExercisePreset[] = [
     aliases: ["t-bar row", "Tバーローイング"],
     bodyPart: "back",
     equipment: "barbell",
-  },
-  {
-    name: "チンニング",
-    aliases: ["懸垂", "pull up", "プルアップ", "チンアップ"],
-    bodyPart: "back",
-    equipment: "bodyweight",
   },
 
   // 肩
@@ -281,42 +263,6 @@ export const exercisePresets: ExercisePreset[] = [
   },
 
   // 体幹
-  {
-    name: "クランチ",
-    aliases: ["crunch", "腹筋クランチ"],
-    bodyPart: "core",
-    equipment: "bodyweight",
-  },
-  {
-    name: "シットアップ",
-    aliases: ["腹筋", "sit up"],
-    bodyPart: "core",
-    equipment: "bodyweight",
-  },
-  {
-    name: "レッグレイズ",
-    aliases: ["leg raise", "レッグレイズ（腹筋）"],
-    bodyPart: "core",
-    equipment: "bodyweight",
-  },
-  {
-    name: "ハンギングレッグレイズ",
-    aliases: ["hanging leg raise", "ハンギングレッグ"],
-    bodyPart: "core",
-    equipment: "bodyweight",
-  },
-  {
-    name: "アブローラー",
-    aliases: ["ab roller", "ab wheel", "腹筋ローラー"],
-    bodyPart: "core",
-    equipment: "bodyweight",
-  },
-  {
-    name: "ロシアンツイスト",
-    aliases: ["russian twist", "ロシアンツイスト（体幹）"],
-    bodyPart: "core",
-    equipment: "bodyweight",
-  },
   {
     name: "ケーブルクランチ",
     aliases: ["cable crunch", "ケーブルクランチ（腹筋）"],

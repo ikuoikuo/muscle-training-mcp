@@ -116,7 +116,7 @@ export type GetExerciseHistoryResult =
       exerciseName: string;
       entries: {
         performedOn: string;
-        weightKg: number;
+        weightKg: number | null;
         reps: number;
         setIndex: number;
       }[];

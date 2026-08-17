@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "779f2418-4d13-4361-b6ba-adcb559d9b3f",
+  "id": "e0983e49-a22e-496d-9d1b-cdbb292b7008",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "allowed_emails": {
@@ -185,7 +185,7 @@
           "name": "weight_kg",
           "type": "real",
           "primaryKey": false,
-          "notNull": true,
+          "notNull": false,
           "autoincrement": false
         },
         "reps": {
