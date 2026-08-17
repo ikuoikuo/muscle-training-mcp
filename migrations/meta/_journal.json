@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1786970849241,
+      "tag": "0000_gifted_karen_page",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1786971936465,
+      "tag": "0001_seed_exercise_presets",
+      "breakpoints": true
+    }
+  ]
+}
