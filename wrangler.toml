@@ -19,3 +19,4 @@ GOOGLE_CLIENT_ID = "890185394234-bfq3j2dptp3fdofljl9urknt05sothe8.apps.googleuse
 # Secrets (set via `wrangler secret put <NAME>`, never committed here):
 #   GOOGLE_CLIENT_SECRET  - Google OAuth 2.0 client secret
 #   OAUTH_STATE_SECRET    - random 32+ byte value used to HMAC-sign the Google-hop state param
+#   SESSION_SECRET        - random 32+ byte value used to HMAC-sign the Web UI session cookie

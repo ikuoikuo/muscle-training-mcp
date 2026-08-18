@@ -136,4 +136,52 @@ describe("MCP tools boundary", () => {
     const payload = JSON.parse(body.result!.content[0].text);
     expect(payload.bestAtWeight.maxReps).toBe(1);
   });
+
+  test('logging "懸垂10回" with weight_kg omitted records a bodyweight set', async () => {
+    const { body } = await callTool(
+      db,
+      authInfoWith(userId, ["workouts:write"]),
+      "log_sets",
+      { exercise: "懸垂", reps: 10 },
+    );
+    expect(body.error).toBeUndefined();
+    expect(body.result?.isError).toBeFalsy();
+    const payload = JSON.parse(body.result!.content[0].text);
+    expect(payload).toMatchObject({
+      status: "logged",
+      exerciseName: "チンニング",
+      bestReps: { value: 10, isNewBest: true },
+    });
+  });
+
+  test('logging "懸垂" with weight_kg explicitly null also records a bodyweight set', async () => {
+    const { body } = await callTool(
+      db,
+      authInfoWith(userId, ["workouts:write"]),
+      "log_sets",
+      { exercise: "懸垂", weight_kg: null, reps: 6 },
+    );
+    expect(body.error).toBeUndefined();
+    expect(body.result?.isError).toBeFalsy();
+  });
+
+  test('"懸垂は何回できる？" (get_exercise_history without weight_kg) returns the best bodyweight reps', async () => {
+    await callTool(db, authInfoWith(userId, ["workouts:write"]), "log_sets", {
+      exercise: "懸垂",
+      reps: 8,
+    });
+    await callTool(db, authInfoWith(userId, ["workouts:write"]), "log_sets", {
+      exercise: "懸垂",
+      reps: 10,
+    });
+    const { body } = await callTool(
+      db,
+      authInfoWith(userId, ["workouts:read"]),
+      "get_exercise_history",
+      { exercise: "懸垂" },
+    );
+    const payload = JSON.parse(body.result!.content[0].text);
+    expect(payload.bestAtWeight.weightKg).toBeNull();
+    expect(payload.bestAtWeight.maxReps).toBe(10);
+  });
 });

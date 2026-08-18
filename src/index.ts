@@ -3,7 +3,7 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { createDb } from "./db/client";
 import { buildMcpServer } from "./mcp/server";
-import { createAuthorizeApp } from "./oauth/authorize-app";
+import { createWebApp } from "./web-app";
 import { SUPPORTED_SCOPES, type AuthProps, type Env } from "./env";
 
 export type { Env };
@@ -29,7 +29,7 @@ const apiHandler = {
   },
 };
 
-const defaultHandler = createAuthorizeApp();
+const defaultHandler = createWebApp();
 
 export default new OAuthProvider<Env>({
   apiRoute: "/mcp",
