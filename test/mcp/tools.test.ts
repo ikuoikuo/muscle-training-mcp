@@ -396,6 +396,29 @@ describe("MCP tools boundary", () => {
     expect(payload.weightKg).toBeNull();
   });
 
+  test("update_set omitting weight_kg leaves the existing value unchanged (MCP boundary)", async () => {
+    const setId = await loggedSetId();
+    const { body } = await callTool(db, authInfoWith(userId, ["workouts:write"]), "update_set", {
+      set_id: setId,
+      reps: 8,
+    });
+    const payload = JSON.parse(body.result!.content[0].text);
+    expect(payload.status).toBe("updated");
+    expect(payload.weightKg).toBe(100);
+    expect(payload.reps).toBe(8);
+  });
+
+  test("update_set passing weight_kg: null explicitly zeroes it out (MCP boundary)", async () => {
+    const setId = await loggedSetId();
+    const { body } = await callTool(db, authInfoWith(userId, ["workouts:write"]), "update_set", {
+      set_id: setId,
+      weight_kg: null,
+    });
+    const payload = JSON.parse(body.result!.content[0].text);
+    expect(payload.status).toBe("updated");
+    expect(payload.weightKg).toBeNull();
+  });
+
   test("update_set rejects a call with no fields to change", async () => {
     const setId = await loggedSetId();
     const { body } = await callTool(db, authInfoWith(userId, ["workouts:write"]), "update_set", {

@@ -186,20 +186,31 @@ export async function deleteUserExercise(
     const [{ count }] = await db
       .select({ count: sql<number>`count(*)` })
       .from(workoutSets)
-      .where(eq(workoutSets.exerciseId, exercise.id));
+      .where(
+        and(eq(workoutSets.exerciseId, exercise.id), eq(workoutSets.userId, input.userId)),
+      );
     if (count > 0) return { status: "has_sets", exercise, setsCount: count };
+
+    await db
+      .delete(exercises)
+      .where(and(eq(exercises.id, exercise.id), eq(exercises.userId, input.userId)));
+
+    return { status: "deleted", exercise, deletedSets: 0 };
   }
 
-  const deletedSetRows = input.force
-    ? await db
-        .delete(workoutSets)
-        .where(eq(workoutSets.exerciseId, exercise.id))
-        .returning({ id: workoutSets.id })
-    : [];
-
-  await db
-    .delete(exercises)
-    .where(and(eq(exercises.id, exercise.id), eq(exercises.userId, input.userId)));
+  // Both deletes run as one D1 batch so a mid-way failure can't leave sets deleted with the
+  // exercise still present (D1 has no db.transaction(), batch is its atomic primitive).
+  const [deletedSetRows] = await db.batch([
+    db
+      .delete(workoutSets)
+      .where(
+        and(eq(workoutSets.exerciseId, exercise.id), eq(workoutSets.userId, input.userId)),
+      )
+      .returning({ id: workoutSets.id }),
+    db
+      .delete(exercises)
+      .where(and(eq(exercises.id, exercise.id), eq(exercises.userId, input.userId))),
+  ]);
 
   return { status: "deleted", exercise, deletedSets: deletedSetRows.length };
 }
