@@ -13,6 +13,10 @@ migrations_dir = "migrations"
 binding = "OAUTH_KV"
 id = "REPLACE_WITH_OAUTH_KV_NAMESPACE_ID"
 
+[assets]
+directory = "./web/dist"
+binding = "ASSETS"
+
 [vars]
 GOOGLE_CLIENT_ID = "REPLACE_WITH_GOOGLE_OAUTH_CLIENT_ID"
 
