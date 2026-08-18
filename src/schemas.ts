@@ -32,6 +32,16 @@ export const logSetsBodySchema = z.object({
   performedOn: performedOnSchema,
 });
 
+// PATCH /api/sets/:id body (src/api/sets.ts). Same "omit vs null" weightKg distinction as
+// update_set on the MCP boundary (docs/design.md §6) — the handler must check
+// `"weightKg" in parsed.data` rather than `body.weightKg ?? null`.
+export const updateSetBodySchema = z.object({
+  weightKg: nullableWeightKgSchema,
+  reps: z.number().int().min(1).optional(),
+  performedOn: performedOnSchema,
+  exercise: exerciseNameSchema.optional(),
+});
+
 // Parses a query-string integer, rejecting non-numeric input (including "abc" -> NaN) instead
 // of silently letting NaN reach a SQL query. Absent params stay absent.
 function queryInt(min: number, max: number) {

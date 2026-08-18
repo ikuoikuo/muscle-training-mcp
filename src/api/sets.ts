@@ -1,12 +1,18 @@
 import { Hono } from "hono";
+import type { Context } from "hono";
 import type { Env } from "../env";
 import { createDb } from "../db/client";
-import { logSets, deleteSet, getRecentWorkouts } from "../domain/workouts";
+import { logSets, deleteSet, updateSet, getRecentWorkouts, type UpdateSetInput } from "../domain/workouts";
 import { requireSession, type SessionUser } from "./middleware";
 import { attachExerciseNames, serializeExercise } from "./serialize";
-import { logSetsBodySchema } from "../schemas";
+import { logSetsBodySchema, updateSetBodySchema } from "../schemas";
+import type { ExerciseRecord } from "../domain/exercises";
 
 type Bindings = { Bindings: Env; Variables: { user: SessionUser } };
+
+function ambiguousResponse(c: Context<Bindings>, candidates: ExerciseRecord[]) {
+  return c.json({ status: "ambiguous", candidates: candidates.map(serializeExercise) }, 409);
+}
 
 export function createSetsApp() {
   const app = new Hono<Bindings>();
@@ -38,6 +44,42 @@ export function createSetsApp() {
       );
     }
     return c.json(result, 201);
+  });
+
+  app.patch("/:id", async (c) => {
+    const userId = c.get("user").userId;
+    const setId = Number(c.req.param("id"));
+    if (!Number.isInteger(setId)) return c.json({ error: "invalid set id" }, 400);
+
+    const raw = await c.req.json().catch(() => undefined);
+    const parsed = updateSetBodySchema.safeParse(raw);
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? "invalid request body" }, 400);
+    }
+    const body = parsed.data;
+
+    const input: UpdateSetInput = {
+      userId,
+      setId,
+      reps: body.reps,
+      performedOn: body.performedOn,
+      exercise: body.exercise,
+    };
+    // Presence, not value, distinguishes "leave weight unchanged" from "set to bodyweight" —
+    // see the UpdateSetInput.weightKg comment in src/domain/workouts.ts.
+    if ("weightKg" in body) {
+      input.weightKg = body.weightKg ?? null;
+    }
+
+    const result = await updateSet(createDb(c.env.DB), input);
+
+    if (result.status === "not_found") return c.json({ status: "not_found" }, 404);
+    if (result.status === "no_fields") return c.json({ error: "no fields to update" }, 400);
+    if (result.status === "exercise_not_found") {
+      return c.json({ error: `exercise not found: ${body.exercise}` }, 400);
+    }
+    if (result.status === "ambiguous") return ambiguousResponse(c, result.candidates);
+    return c.json(result, 200);
   });
 
   app.delete("/:id", async (c) => {

@@ -90,6 +90,28 @@ describe("sets API", () => {
     expect(remaining).toHaveLength(0);
   });
 
+  test("DELETE /:id removes a set logged on a past date", async () => {
+    await logSets(db, {
+      userId: user.id,
+      exercise: "テストベンチ",
+      weightKg: 100,
+      reps: 5,
+      performedOn: "2026-08-01",
+    });
+    const [row] = await db.select().from(workoutSets).where(eq(workoutSets.userId, user.id));
+
+    const app = createSetsApp();
+    const res = await app.request(
+      `https://ui.example.com/${row.id}`,
+      { method: "DELETE", headers: { cookie } },
+      testEnv(),
+    );
+    expect(res.status).toBe(204);
+
+    const remaining = await db.select().from(workoutSets).where(eq(workoutSets.userId, user.id));
+    expect(remaining).toHaveLength(0);
+  });
+
   test("DELETE /:id returns 404 for another user's set", async () => {
     const [otherUser] = await db
       .insert(users)
@@ -241,5 +263,213 @@ describe("sets API", () => {
 
     const rows = await db.select().from(workoutSets).where(eq(workoutSets.userId, user.id));
     expect(rows).toHaveLength(0);
+  });
+
+  async function loggedSetId(): Promise<number> {
+    await logSets(db, {
+      userId: user.id,
+      exercise: "テストベンチ",
+      weightKg: 100,
+      reps: 5,
+      performedOn: "2026-08-10",
+    });
+    const [row] = await db.select().from(workoutSets).where(eq(workoutSets.userId, user.id));
+    return row.id;
+  }
+
+  test("PATCH /:id updates weightKg", async () => {
+    const setId = await loggedSetId();
+    const app = createSetsApp();
+    const res = await app.request(
+      `https://ui.example.com/${setId}`,
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ weightKg: 110 }),
+      },
+      testEnv(),
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as any;
+    expect(body).toMatchObject({ status: "updated", weightKg: 110 });
+  });
+
+  test("PATCH /:id updates reps", async () => {
+    const setId = await loggedSetId();
+    const app = createSetsApp();
+    const res = await app.request(
+      `https://ui.example.com/${setId}`,
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ reps: 8 }),
+      },
+      testEnv(),
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as any;
+    expect(body).toMatchObject({ status: "updated", reps: 8 });
+  });
+
+  test("PATCH /:id updates performedOn", async () => {
+    const setId = await loggedSetId();
+    const app = createSetsApp();
+    const res = await app.request(
+      `https://ui.example.com/${setId}`,
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ performedOn: "2026-08-11" }),
+      },
+      testEnv(),
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as any;
+    expect(body).toMatchObject({ status: "updated", performedOn: "2026-08-11" });
+  });
+
+  test("PATCH /:id updates exercise", async () => {
+    await db.insert(exercises).values({
+      userId: null,
+      name: "テストスクワット",
+      aliases: [],
+      bodyPart: "leg",
+    });
+    const setId = await loggedSetId();
+    const app = createSetsApp();
+    const res = await app.request(
+      `https://ui.example.com/${setId}`,
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ exercise: "テストスクワット" }),
+      },
+      testEnv(),
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as any;
+    expect(body).toMatchObject({ status: "updated", exerciseName: "テストスクワット" });
+  });
+
+  test("PATCH /:id leaves weightKg unchanged when the key is omitted", async () => {
+    const setId = await loggedSetId();
+    const app = createSetsApp();
+    const res = await app.request(
+      `https://ui.example.com/${setId}`,
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ reps: 6 }),
+      },
+      testEnv(),
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as any;
+    expect(body).toMatchObject({ status: "updated", weightKg: 100 });
+  });
+
+  test("PATCH /:id switches to bodyweight when weightKg is explicitly null", async () => {
+    const setId = await loggedSetId();
+    const app = createSetsApp();
+    const res = await app.request(
+      `https://ui.example.com/${setId}`,
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ weightKg: null }),
+      },
+      testEnv(),
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as any;
+    expect(body).toMatchObject({ status: "updated", weightKg: null });
+  });
+
+  test("PATCH /:id returns 400 when no fields are given", async () => {
+    const setId = await loggedSetId();
+    const app = createSetsApp();
+    const res = await app.request(
+      `https://ui.example.com/${setId}`,
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: "{}",
+      },
+      testEnv(),
+    );
+    expect(res.status).toBe(400);
+  });
+
+  test("PATCH /:id returns 400 for an invalid body", async () => {
+    const setId = await loggedSetId();
+    const app = createSetsApp();
+    const res = await app.request(
+      `https://ui.example.com/${setId}`,
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ reps: -5 }),
+      },
+      testEnv(),
+    );
+    expect(res.status).toBe(400);
+  });
+
+  test("PATCH /:id returns 404 for another user's set", async () => {
+    const [otherUser] = await db
+      .insert(users)
+      .values({ email: `other-${Math.random()}@example.com` })
+      .returning();
+    await logSets(db, {
+      userId: otherUser.id,
+      exercise: "テストベンチ",
+      weightKg: 100,
+      reps: 5,
+      performedOn: "2026-08-10",
+    });
+    const [row] = await db
+      .select()
+      .from(workoutSets)
+      .where(eq(workoutSets.userId, otherUser.id));
+
+    const app = createSetsApp();
+    const res = await app.request(
+      `https://ui.example.com/${row.id}`,
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ reps: 10 }),
+      },
+      testEnv(),
+    );
+    expect(res.status).toBe(404);
+
+    const untouched = await db
+      .select()
+      .from(workoutSets)
+      .where(eq(workoutSets.userId, otherUser.id));
+    expect(untouched[0].reps).toBe(5);
+  });
+
+  test("PATCH /:id returns 409 with candidates when exercise is ambiguous", async () => {
+    await db.insert(exercises).values([
+      { userId: null, name: "テストミッドプレスA", aliases: [], bodyPart: "chest" },
+      { userId: null, name: "テストミッドプレスB", aliases: [], bodyPart: "chest" },
+    ]);
+    const setId = await loggedSetId();
+    const app = createSetsApp();
+    const res = await app.request(
+      `https://ui.example.com/${setId}`,
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ exercise: "テストミッドプレス" }),
+      },
+      testEnv(),
+    );
+    expect(res.status).toBe(409);
+    const body = (await res.json()) as any;
+    expect(body.status).toBe("ambiguous");
+    expect(body.candidates).toHaveLength(2);
   });
 });
