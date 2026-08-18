@@ -62,5 +62,8 @@ export async function fetchGoogleUser(
     sub: string;
     email_verified?: boolean;
   };
+  if (data.email_verified !== true) {
+    throw new Error("google account email is not verified");
+  }
   return { email: data.email, sub: data.sub };
 }

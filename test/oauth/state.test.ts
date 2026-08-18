@@ -13,21 +13,21 @@ const sampleAuthRequest: AuthRequest = {
 };
 
 describe("oauth state signing", () => {
-  test("round-trips the encoded AuthRequest", async () => {
-    const state = await signState("secret", sampleAuthRequest);
+  test("round-trips the encoded AuthRequest and browserNonce", async () => {
+    const state = await signState("secret", sampleAuthRequest, "browser-nonce");
     const decoded = await verifyState("secret", state);
-    expect(decoded).toEqual(sampleAuthRequest);
+    expect(decoded).toEqual({ authRequest: sampleAuthRequest, browserNonce: "browser-nonce" });
   });
 
   test("rejects a tampered payload", async () => {
-    const state = await signState("secret", sampleAuthRequest);
+    const state = await signState("secret", sampleAuthRequest, "browser-nonce");
     const [payload, sig] = state.split(".");
     const tampered = `${payload}x.${sig}`;
     await expect(verifyState("secret", tampered)).rejects.toThrow();
   });
 
   test("rejects a signature produced with a different secret", async () => {
-    const state = await signState("secret-a", sampleAuthRequest);
+    const state = await signState("secret-a", sampleAuthRequest, "browser-nonce");
     await expect(verifyState("secret-b", state)).rejects.toThrow();
   });
 
@@ -36,7 +36,7 @@ describe("oauth state signing", () => {
   });
 
   test("rejects an expired state", async () => {
-    const state = await signState("secret", sampleAuthRequest);
+    const state = await signState("secret", sampleAuthRequest, "browser-nonce");
     await expect(verifyState("secret", state, -1)).rejects.toThrow();
   });
 });

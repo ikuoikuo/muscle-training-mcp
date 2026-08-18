@@ -1,4 +1,4 @@
-import { eq, isNull, or } from "drizzle-orm";
+import { eq, inArray, isNull, or } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { exercises } from "../db/schema";
 import { normalizeExerciseName } from "./normalize";
@@ -60,4 +60,50 @@ export async function listExercises(
       normalizeExerciseName(e.name).includes(normalizedQuery) ||
       e.aliases.some((a) => normalizeExerciseName(a).includes(normalizedQuery)),
   );
+}
+
+export async function getExercisesByIds(
+  db: Db,
+  ids: number[],
+): Promise<ExerciseRecord[]> {
+  if (ids.length === 0) return [];
+  return db.select().from(exercises).where(inArray(exercises.id, ids));
+}
+
+export type CreateUserExerciseInput = {
+  userId: number;
+  name: string;
+  aliases?: string[];
+  bodyPart: string;
+  equipment?: string;
+};
+
+export type CreateUserExerciseResult =
+  | { status: "created"; exercise: ExerciseRecord }
+  | { status: "duplicate"; existing: ExerciseRecord };
+
+export async function createUserExercise(
+  db: Db,
+  input: CreateUserExerciseInput,
+): Promise<CreateUserExerciseResult> {
+  const pool = await exercisesVisibleTo(db, input.userId);
+  const normalizedName = normalizeExerciseName(input.name);
+  const existing = pool.find(
+    (e) =>
+      normalizeExerciseName(e.name) === normalizedName ||
+      e.aliases.some((a) => normalizeExerciseName(a) === normalizedName),
+  );
+  if (existing) return { status: "duplicate", existing };
+
+  const [created] = await db
+    .insert(exercises)
+    .values({
+      userId: input.userId,
+      name: input.name,
+      aliases: input.aliases ?? [],
+      bodyPart: input.bodyPart,
+      equipment: input.equipment,
+    })
+    .returning();
+  return { status: "created", exercise: created };
 }

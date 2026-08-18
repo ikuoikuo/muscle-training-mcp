@@ -44,9 +44,12 @@ describe("exchangeGoogleCode", () => {
 });
 
 describe("fetchGoogleUser", () => {
-  test("returns email and sub from userinfo", async () => {
+  test("returns email and sub from userinfo when email_verified is true", async () => {
     const fetchImpl = vi.fn(async () =>
-      new Response(JSON.stringify({ email: "a@example.com", sub: "123" }), { status: 200 }),
+      new Response(
+        JSON.stringify({ email: "a@example.com", sub: "123", email_verified: true }),
+        { status: 200 },
+      ),
     );
     const user = await fetchGoogleUser("access-token", fetchImpl as unknown as typeof fetch);
     expect(user).toEqual({ email: "a@example.com", sub: "123" });
@@ -56,6 +59,27 @@ describe("fetchGoogleUser", () => {
     const fetchImpl = vi.fn(async () => new Response("nope", { status: 401 }));
     await expect(
       fetchGoogleUser("bad-token", fetchImpl as unknown as typeof fetch),
+    ).rejects.toThrow();
+  });
+
+  test("throws when email_verified is false (invite-gating must not trust an unverified email)", async () => {
+    const fetchImpl = vi.fn(async () =>
+      new Response(
+        JSON.stringify({ email: "a@example.com", sub: "123", email_verified: false }),
+        { status: 200 },
+      ),
+    );
+    await expect(
+      fetchGoogleUser("access-token", fetchImpl as unknown as typeof fetch),
+    ).rejects.toThrow();
+  });
+
+  test("throws when email_verified is omitted", async () => {
+    const fetchImpl = vi.fn(async () =>
+      new Response(JSON.stringify({ email: "a@example.com", sub: "123" }), { status: 200 }),
+    );
+    await expect(
+      fetchGoogleUser("access-token", fetchImpl as unknown as typeof fetch),
     ).rejects.toThrow();
   });
 });

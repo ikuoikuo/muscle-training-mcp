@@ -149,7 +149,7 @@ describe("MCP tools boundary", () => {
     const payload = JSON.parse(body.result!.content[0].text);
     expect(payload).toMatchObject({
       status: "logged",
-      exerciseName: "懸垂",
+      exerciseName: "チンニング",
       bestReps: { value: 10, isNewBest: true },
     });
   });

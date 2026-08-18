@@ -112,7 +112,9 @@ async function bestRepsAtWeight(
 export type GetExerciseHistoryInput = {
   userId: number;
   exercise: string;
-  weightKg?: number;
+  // undefined = every record (bodyweight included); null = bodyweight-only (weight_kg IS NULL);
+  // number = that exact weight. See docs/design.md §6 and the /api/exercises/history API shape.
+  weightKg?: number | null;
   limit?: number;
 };
 
@@ -218,6 +220,7 @@ export async function getRecentWorkouts(
 
   const rows = await db
     .select({
+      id: workoutSets.id,
       performedOn: workoutSets.performedOn,
       exerciseId: workoutSets.exerciseId,
       weightKg: workoutSets.weightKg,
@@ -245,4 +248,60 @@ export async function getRecentWorkouts(
     performedOn,
     entries,
   }));
+}
+
+export type DeleteSetInput = { userId: number; setId: number };
+export type DeleteSetResult = { status: "deleted" } | { status: "not_found" };
+
+export async function deleteSet(
+  db: Db,
+  input: DeleteSetInput,
+): Promise<DeleteSetResult> {
+  const deleted = await db
+    .delete(workoutSets)
+    .where(
+      and(eq(workoutSets.id, input.setId), eq(workoutSets.userId, input.userId)),
+    )
+    .returning({ id: workoutSets.id });
+  return deleted.length > 0 ? { status: "deleted" } : { status: "not_found" };
+}
+
+export type GetLastValueInput = { userId: number; exercise: string };
+export type GetLastValueResult =
+  | {
+      status: "resolved";
+      exerciseName: string;
+      lastValue: { weightKg: number | null; reps: number; performedOn: string } | null;
+    }
+  | { status: "ambiguous"; candidates: ExerciseRecord[] }
+  | { status: "not_found" };
+
+export async function getLastValue(
+  db: Db,
+  input: GetLastValueInput,
+): Promise<GetLastValueResult> {
+  const resolution = await resolveExercise(db, {
+    userId: input.userId,
+    query: input.exercise,
+  });
+  if (resolution.status !== "resolved") return resolution;
+
+  const exercise = resolution.exercise;
+  const [row] = await db
+    .select({
+      weightKg: workoutSets.weightKg,
+      reps: workoutSets.reps,
+      performedOn: workoutSets.performedOn,
+    })
+    .from(workoutSets)
+    .where(
+      and(
+        eq(workoutSets.userId, input.userId),
+        eq(workoutSets.exerciseId, exercise.id),
+      ),
+    )
+    .orderBy(desc(workoutSets.performedOn), desc(workoutSets.setIndex))
+    .limit(1);
+
+  return { status: "resolved", exerciseName: exercise.name, lastValue: row ?? null };
 }
