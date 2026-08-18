@@ -1,6 +1,6 @@
-import { eq, inArray, isNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { exercises } from "../db/schema";
+import { exercises, workoutSets } from "../db/schema";
 import { normalizeExerciseName } from "./normalize";
 
 export type ExerciseRecord = typeof exercises.$inferSelect;
@@ -17,19 +17,21 @@ async function exercisesVisibleTo(db: Db, userId: number) {
     .where(or(isNull(exercises.userId), eq(exercises.userId, userId)));
 }
 
-export async function resolveExercise(
-  db: Db,
-  { userId, query }: { userId: number; query: string },
-): Promise<ResolveExerciseResult> {
-  const pool = await exercisesVisibleTo(db, userId);
-  const normalizedQuery = normalizeExerciseName(query);
-
-  const tiers: ((e: ExerciseRecord) => boolean)[] = [
+function exactTierMatchers(
+  query: string,
+  normalizedQuery: string,
+): ((e: ExerciseRecord) => boolean)[] {
+  return [
     (e) => e.name === query,
     (e) => e.aliases.includes(query),
     (e) =>
       normalizeExerciseName(e.name) === normalizedQuery ||
       e.aliases.some((a) => normalizeExerciseName(a) === normalizedQuery),
+  ];
+}
+
+function fuzzyTierMatchers(normalizedQuery: string): ((e: ExerciseRecord) => boolean)[] {
+  return [
     (e) =>
       normalizeExerciseName(e.name).startsWith(normalizedQuery) ||
       e.aliases.some((a) => normalizeExerciseName(a).startsWith(normalizedQuery)),
@@ -37,6 +39,14 @@ export async function resolveExercise(
       normalizeExerciseName(e.name).includes(normalizedQuery) ||
       e.aliases.some((a) => normalizeExerciseName(a).includes(normalizedQuery)),
   ];
+}
+
+async function resolveExerciseByTiers(
+  db: Db,
+  { userId }: { userId: number },
+  tiers: ((e: ExerciseRecord) => boolean)[],
+): Promise<ResolveExerciseResult> {
+  const pool = await exercisesVisibleTo(db, userId);
 
   for (const matches of tiers) {
     const hits = pool.filter(matches);
@@ -45,6 +55,28 @@ export async function resolveExercise(
   }
 
   return { status: "not_found" };
+}
+
+export async function resolveExercise(
+  db: Db,
+  input: { userId: number; query: string },
+): Promise<ResolveExerciseResult> {
+  const normalizedQuery = normalizeExerciseName(input.query);
+  return resolveExerciseByTiers(db, input, [
+    ...exactTierMatchers(input.query, normalizedQuery),
+    ...fuzzyTierMatchers(normalizedQuery),
+  ]);
+}
+
+// Exact-match-only resolution (name / alias / normalized full match — no prefix or substring
+// tiers). Used for destructive operations where a fuzzy hit like "ベンチ" silently matching
+// "ベンチプレス" would delete the wrong thing (docs/design.md §7 誤操作対策).
+export async function resolveExerciseExact(
+  db: Db,
+  input: { userId: number; query: string },
+): Promise<ResolveExerciseResult> {
+  const normalizedQuery = normalizeExerciseName(input.query);
+  return resolveExerciseByTiers(db, input, exactTierMatchers(input.query, normalizedQuery));
 }
 
 export async function listExercises(
@@ -106,4 +138,68 @@ export async function createUserExercise(
     })
     .returning();
   return { status: "created", exercise: created };
+}
+
+export type DeleteUserExerciseInput = {
+  userId: number;
+  // Exactly one of exercise / exerciseId must be given (enforced at the MCP tool boundary).
+  exercise?: string;
+  exerciseId?: number;
+  force?: boolean;
+};
+
+export type DeleteUserExerciseResult =
+  | { status: "deleted"; exercise: ExerciseRecord; deletedSets: number }
+  | { status: "preset_not_deletable"; exercise: ExerciseRecord }
+  | { status: "has_sets"; exercise: ExerciseRecord; setsCount: number }
+  | { status: "not_found" }
+  | { status: "ambiguous"; candidates: ExerciseRecord[] };
+
+export async function deleteUserExercise(
+  db: Db,
+  input: DeleteUserExerciseInput,
+): Promise<DeleteUserExerciseResult> {
+  let exercise: ExerciseRecord | undefined;
+
+  if (input.exerciseId !== undefined) {
+    const rows = await db.select().from(exercises).where(eq(exercises.id, input.exerciseId));
+    exercise = rows[0];
+    if (!exercise) return { status: "not_found" };
+  } else if (input.exercise !== undefined) {
+    const resolution = await resolveExerciseExact(db, {
+      userId: input.userId,
+      query: input.exercise,
+    });
+    if (resolution.status !== "resolved") return resolution;
+    exercise = resolution.exercise;
+  } else {
+    return { status: "not_found" };
+  }
+
+  // Presets (userId === null) are never deletable. Another user's exercise is reported the
+  // same as not_found rather than preset_not_deletable, so an exercise_id guess can't be used
+  // to probe whether it belongs to someone else (docs/design.md §7 誤操作対策).
+  if (exercise.userId === null) return { status: "preset_not_deletable", exercise };
+  if (exercise.userId !== input.userId) return { status: "not_found" };
+
+  if (!input.force) {
+    const [{ count }] = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(workoutSets)
+      .where(eq(workoutSets.exerciseId, exercise.id));
+    if (count > 0) return { status: "has_sets", exercise, setsCount: count };
+  }
+
+  const deletedSetRows = input.force
+    ? await db
+        .delete(workoutSets)
+        .where(eq(workoutSets.exerciseId, exercise.id))
+        .returning({ id: workoutSets.id })
+    : [];
+
+  await db
+    .delete(exercises)
+    .where(and(eq(exercises.id, exercise.id), eq(exercises.userId, input.userId)));
+
+  return { status: "deleted", exercise, deletedSets: deletedSetRows.length };
 }
