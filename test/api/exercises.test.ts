@@ -147,4 +147,94 @@ describe("exercises API", () => {
     );
     expect(res.status).toBe(404);
   });
+
+  test("GET /history?weight_kg=bodyweight filters to weight_kg IS NULL entries only", async () => {
+    await db.insert(exercises).values({
+      userId: null,
+      name: "テスト懸垂",
+      aliases: ["テストプルアップ"],
+      bodyPart: "back",
+      equipment: "bodyweight",
+    });
+    await logSets(db, {
+      userId: user.id,
+      exercise: "テスト懸垂",
+      weightKg: null,
+      reps: 8,
+      now: new Date("2026-08-10T03:00:00Z"),
+    });
+    await logSets(db, {
+      userId: user.id,
+      exercise: "テスト懸垂",
+      weightKg: null,
+      reps: 10,
+      now: new Date("2026-08-17T03:00:00Z"),
+    });
+
+    const app = createExercisesApp();
+    const res = await app.request(
+      "https://ui.example.com/history?exercise=テスト懸垂&weight_kg=bodyweight",
+      { headers: { cookie } },
+      testEnv(),
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as any;
+    expect(body.bestAtWeight).toMatchObject({ weightKg: null, maxReps: 10 });
+    expect(body.entries).toHaveLength(2);
+    expect(body.entries.every((e: any) => e.weightKg === null)).toBe(true);
+  });
+
+  test("GET /history without weight_kg on a bodyweight exercise still resolves bestAtWeight", async () => {
+    await db.insert(exercises).values({
+      userId: null,
+      name: "テスト懸垂",
+      aliases: ["テストプルアップ"],
+      bodyPart: "back",
+      equipment: "bodyweight",
+    });
+    await logSets(db, {
+      userId: user.id,
+      exercise: "テスト懸垂",
+      weightKg: null,
+      reps: 9,
+      now: new Date("2026-08-17T03:00:00Z"),
+    });
+
+    const app = createExercisesApp();
+    const res = await app.request(
+      "https://ui.example.com/history?exercise=テスト懸垂",
+      { headers: { cookie } },
+      testEnv(),
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as any;
+    expect(body.bestAtWeight).toMatchObject({ weightKg: null, maxReps: 9 });
+  });
+
+  test("GET /last-value returns weightKg: null for a bodyweight exercise's last set", async () => {
+    await db.insert(exercises).values({
+      userId: null,
+      name: "テスト懸垂",
+      aliases: ["テストプルアップ"],
+      bodyPart: "back",
+      equipment: "bodyweight",
+    });
+    await logSets(db, {
+      userId: user.id,
+      exercise: "テスト懸垂",
+      weightKg: null,
+      reps: 7,
+      now: new Date("2026-08-17T03:00:00Z"),
+    });
+
+    const app = createExercisesApp();
+    const res = await app.request(
+      "https://ui.example.com/last-value?exercise=テスト懸垂",
+      { headers: { cookie } },
+      testEnv(),
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as any;
+    expect(body.lastValue).toMatchObject({ weightKg: null, reps: 7 });
+  });
 });

@@ -130,6 +130,7 @@ oauth_clients / oauth_tokens  -- OAuth 用。採用ライブラリの想定ス�
 - **NULL の比較に `=` を使わないこと。** SQL の `weight_kg = NULL` は常に偽になるため、重量で絞る処理は「値が指定されたら `=`、自重なら `IS NULL`」に分岐させる。stage 1 のドメイン関数（`bestRepsAtWeight()` / `getExerciseHistory()`）は `=` のみで実装されているので**修正が必要**
 - **自己最高レップの比較は「同一種目 × 同一重量」単位。** 自重種目では「同一種目 × 自重」が1つの母集団になる（体重の変動は記録しないので考慮しない）
 - UI 表記は「体重 × 8」のように重量欄に「体重」と出す（FUJ-669 の確定デザインの履歴画面がこの形）
+- **UI 用 API（FUJ-665）`GET /api/exercises/history` の `weight_kg` クエリパラメータは `weight_kg=bodyweight` を特別な値として受け付け、`weight_kg IS NULL` の記録だけに絞る。** 省略時は §6 の `get_exercise_history` ツールと同じく全件（自重含む）を返し、数値を渡せばその重量に絞る。`POST /api/sets` の `weightKg` は省略または `null` で自重として記録できる（`reps` のみ必須）。`GET /api/exercises/last-value` は元々重量で絞り込む引数を持たないため変更不要（最後の1件が自重ならそのまま `weightKg: null` を返す）
 
 ## 6. MCP ツール（4つ）
 

@@ -15,19 +15,21 @@ export function createSetsApp() {
     const userId = c.get("user").userId;
     const body = await c.req.json<{
       exercise?: string;
-      weightKg?: number;
+      // Omit or pass null for a bodyweight set — weight_kg is stored as NULL, never 0
+      // (docs/design.md §5.1).
+      weightKg?: number | null;
       reps?: number | number[];
       sets?: number;
       performedOn?: string;
     }>();
-    if (!body.exercise || body.weightKg === undefined || body.reps === undefined) {
-      return c.json({ error: "exercise, weightKg, and reps are required" }, 400);
+    if (!body.exercise || body.reps === undefined) {
+      return c.json({ error: "exercise and reps are required" }, 400);
     }
 
     const result = await logSets(createDb(c.env.DB), {
       userId,
       exercise: body.exercise,
-      weightKg: body.weightKg,
+      weightKg: body.weightKg ?? null,
       reps: body.reps,
       sets: body.sets,
       performedOn: body.performedOn,

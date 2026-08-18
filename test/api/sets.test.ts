@@ -133,4 +133,66 @@ describe("sets API", () => {
     expect(body.entries[0]).toMatchObject({ exerciseName: "テストベンチプレス", weightKg: 100, reps: 5 });
     expect(typeof body.entries[0].id).toBe("number");
   });
+
+  test("POST / accepts an omitted weightKg as a bodyweight set", async () => {
+    await db.insert(exercises).values({
+      userId: null,
+      name: "テスト懸垂",
+      aliases: ["テストプルアップ"],
+      bodyPart: "back",
+      equipment: "bodyweight",
+    });
+
+    const app = createSetsApp();
+    const res = await app.request(
+      "https://ui.example.com/",
+      {
+        method: "POST",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ exercise: "テスト懸垂", reps: 10 }),
+      },
+      testEnv(),
+    );
+    expect(res.status).toBe(201);
+
+    const rows = await db.select().from(workoutSets).where(eq(workoutSets.userId, user.id));
+    expect(rows).toHaveLength(1);
+    expect(rows[0].weightKg).toBeNull();
+  });
+
+  test("POST / accepts weightKg: null as a bodyweight set", async () => {
+    await db.insert(exercises).values({
+      userId: null,
+      name: "テスト懸垂",
+      aliases: ["テストプルアップ"],
+      bodyPart: "back",
+      equipment: "bodyweight",
+    });
+
+    const app = createSetsApp();
+    const res = await app.request(
+      "https://ui.example.com/",
+      {
+        method: "POST",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ exercise: "テスト懸垂", weightKg: null, reps: 10 }),
+      },
+      testEnv(),
+    );
+    expect(res.status).toBe(201);
+  });
+
+  test("POST / still returns 400 when reps is missing, even without a weight", async () => {
+    const app = createSetsApp();
+    const res = await app.request(
+      "https://ui.example.com/",
+      {
+        method: "POST",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ exercise: "テストベンチ" }),
+      },
+      testEnv(),
+    );
+    expect(res.status).toBe(400);
+  });
 });

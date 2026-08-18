@@ -112,7 +112,9 @@ async function bestRepsAtWeight(
 export type GetExerciseHistoryInput = {
   userId: number;
   exercise: string;
-  weightKg?: number;
+  // undefined = every record (bodyweight included); null = bodyweight-only (weight_kg IS NULL);
+  // number = that exact weight. See docs/design.md §6 and the /api/exercises/history API shape.
+  weightKg?: number | null;
   limit?: number;
 };
 

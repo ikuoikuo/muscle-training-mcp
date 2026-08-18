@@ -60,12 +60,20 @@ export function createExercisesApp() {
     const exercise = c.req.query("exercise");
     if (!exercise) return c.json({ error: "exercise query param is required" }, 400);
 
+    // weight_kg=<number> filters to that weight; weight_kg=bodyweight filters to weight_kg IS
+    // NULL; omitted returns every record (bodyweight included). See docs/design.md §6.
     const weightKgParam = c.req.query("weight_kg");
     const limitParam = c.req.query("limit");
+    const weightKg =
+      weightKgParam === undefined
+        ? undefined
+        : weightKgParam === "bodyweight"
+          ? null
+          : Number(weightKgParam);
     const result: GetExerciseHistoryResult = await getExerciseHistory(createDb(c.env.DB), {
       userId,
       exercise,
-      weightKg: weightKgParam !== undefined ? Number(weightKgParam) : undefined,
+      weightKg,
       limit: limitParam !== undefined ? Number(limitParam) : undefined,
     });
     if (result.status === "not_found") return c.json({ status: "not_found" }, 404);
