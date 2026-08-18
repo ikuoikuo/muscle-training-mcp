@@ -34,19 +34,19 @@
 
 ### レート制限
 
-`/mcp` に Cloudflare の Rate Limiting binding（`wrangler.toml` の `[[unsafe.bindings]]`, `type = "ratelimit"`, binding 名 `RATE_LIMITER`）を適用しています。招待制で利用者数が少ないため、キーはユーザー単位（OAuth の `userId`。未認証時は IP にフォールバック）で 60 秒あたり 30 回まで、というシンプルな設定にしています（`src/index.ts` の `apiHandler.fetch` 内）。Cloudflare 側のマネージドな仕組みだけで済むため、これで十分と判断しました。
+Cloudflare の Rate Limiting binding（`wrangler.toml` の `[[unsafe.bindings]]`, `type = "ratelimit"`）を3本使い分けています。判定ロジックは `src/middleware/rate-limit.ts` にフレームワーク非依存の関数として切り出してあり、どの binding でも同じ `enforceRateLimit` / `rateLimitKey` を使います。
 
-判定ロジックは `src/middleware/rate-limit.ts` にフレームワーク非依存の関数として切り出してあります。**`/api/*`（PR #3）がマージされたら、Hono の `app.use` に以下の1行を足すだけで同じ制限を適用できます。**
+| binding | 適用範囲 | キー | 上限 | 実装箇所 |
+|---|---|---|---|---|
+| `RATE_LIMITER` | `/mcp`（認証済み）・`/api/*` | ユーザー単位（OAuth の `userId` / session の `userId`。未認証時は IP） | 60秒に30回 | `src/index.ts` の `apiHandler.fetch`、`src/api/app.ts` |
+| `RATE_LIMITER_IP` | 全ルート（`/mcp` の未認証リクエストを含む） | IP | 60秒に60回 | `src/index.ts` の default export（`OAuthProvider` インスタンスを薄くラップ） |
+| `RATE_LIMITER_REGISTER` | `POST /oauth/register` | IP | 60秒に2回 | `src/index.ts` の default export |
 
-```ts
-import { enforceRateLimit, rateLimitKey } from "../middleware/rate-limit";
+`OAuthProvider` は未認証・無効トークンの `/mcp` リクエストを自前で 401 にして `apiHandler` を呼ばないため、`RATE_LIMITER`（ユーザー単位）だけでは未認証の連打が一切カウントされません。そこで `OAuthProvider` インスタンスの `fetch` を薄いラッパーで包み、外側で IP 単位の粗い制限（`RATE_LIMITER_IP`）をかけています。ラッパーは `/.well-known/*`・`/oauth/token`・`/oauth/register`・`/authorize`・`/callback`・SPA 配信もすべて経由するので、内側のユーザー単位の制限とは別バジェットにしています（招待者Aが使いすぎても招待者Bに影響しない分離を維持するため）。
 
-app.use("/api/*", async (c, next) => {
-  const limited = await enforceRateLimit(c.env.RATE_LIMITER, rateLimitKey(c.req.raw, /* 認証済みなら userId */));
-  if (limited) return limited;
-  await next();
-});
-```
+`POST /oauth/register`（動的クライアント登録、RFC 7591）はログイン前のためユーザー単位のキーが作れず、正規のクライアントも一生に数回しか叩かないエンドポイントなので、`RATE_LIMITER_IP` よりさらに絞った専用の binding を用意しています。Rate Limiting binding の `period` は 10 か 60 秒しか選べない（本物の1時間ウィンドウは作れない）ため、"1時間に数回程度" は 60秒あたりの上限を低くすることで近似しています。
+
+IP ベースの限界（CGNAT / VPN / 社内LAN で複数人が1つのIPに見える、IPv6 はアドレスを替えられる等）は認識のうえ、招待制・利用者1名という前提で「1箇所からの単純な連打を止める安価な下限」として割り切っています。
 
 ### プライバシー表記
 
