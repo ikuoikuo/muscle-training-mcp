@@ -1,0 +1,33 @@
+export type Exercise = {
+  id: number;
+  name: string;
+  aliases: string[];
+  bodyPart: string;
+  equipment: string;
+  isCustom: boolean;
+};
+
+export type SessionUser = { id: number; email: string };
+
+export type TodayEntry = {
+  id: number;
+  exerciseId: number;
+  exerciseName: string | null;
+  weightKg: number | null;
+  reps: number;
+  setIndex: number;
+};
+
+export type WorkoutDay = {
+  performedOn: string;
+  entries: TodayEntry[];
+};
+
+export type HistoryEntry = {
+  performedOn: string;
+  weightKg: number | null;
+  reps: number;
+  setIndex: number;
+};
+
+export type LastValue = { weightKg: number | null; reps: number; performedOn: string } | null;
