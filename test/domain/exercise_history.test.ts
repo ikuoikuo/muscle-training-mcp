@@ -48,6 +48,28 @@ describe("getExerciseHistory", () => {
     }
   });
 
+  test("entries include the set id, so a set can be targeted by update_set/delete_set", async () => {
+    await logSets(db, {
+      userId,
+      exercise: "テストベンチ",
+      weightKg: 100,
+      reps: 1,
+      now: new Date("2026-08-17T03:00:00Z"),
+    });
+
+    const result = await getExerciseHistory(db, {
+      userId,
+      exercise: "テストベンチ",
+      weightKg: 100,
+    });
+
+    expect(result.status).toBe("resolved");
+    if (result.status === "resolved") {
+      expect(result.entries).toHaveLength(1);
+      expect(typeof result.entries[0].id).toBe("number");
+    }
+  });
+
   test("tracks the best reps across multiple sessions at the same weight", async () => {
     await logSets(db, {
       userId,

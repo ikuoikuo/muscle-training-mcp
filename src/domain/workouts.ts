@@ -1,7 +1,7 @@
 import { and, desc, eq, isNull, max, sql, type SQL } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { workoutSets } from "../db/schema";
-import { resolveExercise, type ExerciseRecord } from "./exercises";
+import { resolveExercise, getExercisesByIds, type ExerciseRecord } from "./exercises";
 import { todayInJst } from "./date";
 
 // weight_kg is NULL for bodyweight exercises (docs/design.md §5.1) and never 0 — SQL `= NULL`
@@ -123,6 +123,7 @@ export type GetExerciseHistoryResult =
       status: "resolved";
       exerciseName: string;
       entries: {
+        id: number;
         performedOn: string;
         weightKg: number | null;
         reps: number;
@@ -156,6 +157,7 @@ export async function getExerciseHistory(
 
   const entries = await db
     .select({
+      id: workoutSets.id,
       performedOn: workoutSets.performedOn,
       weightKg: workoutSets.weightKg,
       reps: workoutSets.reps,
@@ -251,19 +253,132 @@ export async function getRecentWorkouts(
 }
 
 export type DeleteSetInput = { userId: number; setId: number };
-export type DeleteSetResult = { status: "deleted" } | { status: "not_found" };
+export type DeleteSetResult =
+  | {
+      status: "deleted";
+      exerciseName: string;
+      weightKg: number | null;
+      reps: number;
+      performedOn: string;
+    }
+  | { status: "not_found" };
 
 export async function deleteSet(
   db: Db,
   input: DeleteSetInput,
 ): Promise<DeleteSetResult> {
-  const deleted = await db
+  const [deleted] = await db
     .delete(workoutSets)
     .where(
       and(eq(workoutSets.id, input.setId), eq(workoutSets.userId, input.userId)),
     )
-    .returning({ id: workoutSets.id });
-  return deleted.length > 0 ? { status: "deleted" } : { status: "not_found" };
+    .returning();
+  if (!deleted) return { status: "not_found" };
+
+  const [exercise] = await getExercisesByIds(db, [deleted.exerciseId]);
+  return {
+    status: "deleted",
+    exerciseName: exercise?.name ?? "",
+    weightKg: deleted.weightKg,
+    reps: deleted.reps,
+    performedOn: deleted.performedOn,
+  };
+}
+
+export type UpdateSetInput = {
+  userId: number;
+  setId: number;
+  // Presence of this key (not just its value) matters: omit it entirely to leave weight_kg
+  // unchanged, pass weightKg: null to explicitly switch the set to bodyweight. Callers must
+  // build this object conditionally (`"weightKg" in input` at the call site) rather than
+  // always assigning `weightKg: args.weight_kg`, or "omitted" and "null" become indistinguishable.
+  weightKg?: number | null;
+  reps?: number;
+  performedOn?: string;
+  exercise?: string;
+};
+
+export type UpdateSetResult =
+  | {
+      status: "updated";
+      exerciseName: string;
+      weightKg: number | null;
+      reps: number;
+      performedOn: string;
+      setIndex: number;
+    }
+  | { status: "not_found" }
+  | { status: "no_fields" }
+  | { status: "exercise_not_found" }
+  | { status: "ambiguous"; candidates: ExerciseRecord[] };
+
+export async function updateSet(
+  db: Db,
+  input: UpdateSetInput,
+): Promise<UpdateSetResult> {
+  const hasWeightKg = "weightKg" in input;
+  if (
+    !hasWeightKg &&
+    input.reps === undefined &&
+    input.performedOn === undefined &&
+    input.exercise === undefined
+  ) {
+    return { status: "no_fields" };
+  }
+
+  const [existing] = await db
+    .select()
+    .from(workoutSets)
+    .where(and(eq(workoutSets.id, input.setId), eq(workoutSets.userId, input.userId)));
+  if (!existing) return { status: "not_found" };
+
+  let exerciseId = existing.exerciseId;
+  if (input.exercise !== undefined) {
+    const resolution = await resolveExercise(db, {
+      userId: input.userId,
+      query: input.exercise,
+    });
+    if (resolution.status === "not_found") return { status: "exercise_not_found" };
+    if (resolution.status === "ambiguous") return resolution;
+    exerciseId = resolution.exercise.id;
+  }
+
+  const performedOn = input.performedOn ?? existing.performedOn;
+  const weightKg = hasWeightKg ? (input.weightKg ?? null) : existing.weightKg;
+  const reps = input.reps ?? existing.reps;
+
+  // set_index is a per-(user, exercise, day) sequence, so moving a set to a different exercise
+  // or day requires re-numbering it to the end of its new group (docs/design.md §5).
+  let setIndex = existing.setIndex;
+  if (exerciseId !== existing.exerciseId || performedOn !== existing.performedOn) {
+    const [{ maxSetIndex }] = await db
+      .select({ maxSetIndex: max(workoutSets.setIndex) })
+      .from(workoutSets)
+      .where(
+        and(
+          eq(workoutSets.userId, input.userId),
+          eq(workoutSets.exerciseId, exerciseId),
+          eq(workoutSets.performedOn, performedOn),
+        ),
+      );
+    setIndex = (maxSetIndex ?? 0) + 1;
+  }
+
+  await db
+    .update(workoutSets)
+    .set({ exerciseId, performedOn, weightKg, reps, setIndex })
+    .where(and(eq(workoutSets.id, input.setId), eq(workoutSets.userId, input.userId)));
+
+  const [exercise] = await getExercisesByIds(db, [exerciseId]);
+
+  return {
+    status: "updated",
+    exerciseName: exercise?.name ?? "",
+    weightKg,
+    reps,
+    performedOn,
+    setIndex,
+  };
 }
 
 export type GetLastValueInput = { userId: number; exercise: string };

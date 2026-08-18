@@ -24,6 +24,7 @@ export type WorkoutDay = {
 };
 
 export type HistoryEntry = {
+  id: number;
   performedOn: string;
   weightKg: number | null;
   reps: number;

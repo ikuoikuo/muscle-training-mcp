@@ -184,4 +184,302 @@ describe("MCP tools boundary", () => {
     expect(payload.bestAtWeight.weightKg).toBeNull();
     expect(payload.bestAtWeight.maxReps).toBe(10);
   });
+
+  test("get_recent_workouts entries include exerciseName", async () => {
+    await callTool(db, authInfoWith(userId, ["workouts:write"]), "log_sets", {
+      exercise: "ベンチ",
+      weight_kg: 100,
+      reps: 1,
+    });
+    const { body } = await callTool(
+      db,
+      authInfoWith(userId, ["workouts:read"]),
+      "get_recent_workouts",
+      {},
+    );
+    const payload = JSON.parse(body.result!.content[0].text);
+    expect(payload.days[0].entries[0].exerciseName).toBe("ベンチプレス");
+  });
+
+  test("list_exercises returns id and isCustom", async () => {
+    const { body } = await callTool(
+      db,
+      authInfoWith(userId, ["workouts:read"]),
+      "list_exercises",
+      { query: "ベンチプレス" },
+    );
+    const payload = JSON.parse(body.result!.content[0].text);
+    expect(payload.exercises[0]).toMatchObject({
+      name: "ベンチプレス",
+      isCustom: false,
+    });
+    expect(typeof payload.exercises[0].id).toBe("number");
+  });
+
+  for (const [tool, args] of [
+    ["create_exercise", { name: "テスト新種目write", body_part: "chest" }],
+    ["delete_exercise", { exercise: "テスト新種目write" }],
+    ["update_set", { set_id: 1, reps: 5 }],
+    ["delete_set", { set_id: 1 }],
+  ] as const) {
+    test(`${tool} without workouts:write scope is rejected`, async () => {
+      const { body } = await callTool(db, authInfoWith(userId, ["workouts:read"]), tool, args);
+      expect(body.result?.isError).toBe(true);
+      expect(body.result?.content[0].text).toContain("insufficient_scope");
+    });
+  }
+
+  test("create_exercise creates a user exercise, including a bodyweight one", async () => {
+    const { body } = await callTool(
+      db,
+      authInfoWith(userId, ["workouts:write"]),
+      "create_exercise",
+      { name: "テストディップスMCP", body_part: "chest", equipment: "bodyweight" },
+    );
+    const payload = JSON.parse(body.result!.content[0].text);
+    expect(payload.status).toBe("created");
+    expect(payload.exercise).toMatchObject({
+      name: "テストディップスMCP",
+      equipment: "bodyweight",
+      isCustom: true,
+    });
+    expect(typeof payload.exercise.id).toBe("number");
+  });
+
+  test("create_exercise returns the existing exercise on duplicate instead of creating one", async () => {
+    await callTool(db, authInfoWith(userId, ["workouts:write"]), "create_exercise", {
+      name: "テスト重複種目MCP",
+      body_part: "chest",
+    });
+    const { body } = await callTool(
+      db,
+      authInfoWith(userId, ["workouts:write"]),
+      "create_exercise",
+      { name: "テスト重複種目MCP", body_part: "chest" },
+    );
+    const payload = JSON.parse(body.result!.content[0].text);
+    expect(payload.status).toBe("duplicate");
+
+    const listed = await callTool(db, authInfoWith(userId, ["workouts:read"]), "list_exercises", {
+      query: "テスト重複種目MCP",
+    });
+    const listedPayload = JSON.parse(listed.body.result!.content[0].text);
+    expect(listedPayload.exercises).toHaveLength(1);
+  });
+
+  test("delete_exercise deletes a user-added exercise", async () => {
+    const created = await callTool(
+      db,
+      authInfoWith(userId, ["workouts:write"]),
+      "create_exercise",
+      { name: "テスト削除種目MCP", body_part: "chest" },
+    );
+    const createdPayload = JSON.parse(created.body.result!.content[0].text);
+
+    const { body } = await callTool(
+      db,
+      authInfoWith(userId, ["workouts:write"]),
+      "delete_exercise",
+      { exercise_id: createdPayload.exercise.id },
+    );
+    const payload = JSON.parse(body.result!.content[0].text);
+    expect(payload.status).toBe("deleted");
+  });
+
+  test("delete_exercise refuses to delete a preset exercise", async () => {
+    const { body } = await callTool(
+      db,
+      authInfoWith(userId, ["workouts:write"]),
+      "delete_exercise",
+      { exercise: "ベンチプレス" },
+    );
+    const payload = JSON.parse(body.result!.content[0].text);
+    expect(payload.status).toBe("preset_not_deletable");
+  });
+
+  test("delete_exercise does not delete on a fuzzy substring-only match", async () => {
+    await callTool(db, authInfoWith(userId, ["workouts:write"]), "create_exercise", {
+      name: "テストジグザグプレスMCP",
+      body_part: "chest",
+      aliases: ["テストジグザグMCP"],
+    });
+
+    // "ジグザグMCP" is only a substring match, not an exact name/alias match — delete_exercise
+    // must not fall through to it the way log_sets's fuzzy resolution would.
+    const { body } = await callTool(
+      db,
+      authInfoWith(userId, ["workouts:write"]),
+      "delete_exercise",
+      { exercise: "ジグザグMCP" },
+    );
+    expect(body.result?.isError).toBe(true);
+    expect(body.result?.content[0].text).toContain("not found");
+  });
+
+  test("delete_exercise refuses to delete an exercise with logged sets unless force:true", async () => {
+    await callTool(db, authInfoWith(userId, ["workouts:write"]), "create_exercise", {
+      name: "テストサイドレイズMCP",
+      body_part: "shoulder",
+    });
+    await callTool(db, authInfoWith(userId, ["workouts:write"]), "log_sets", {
+      exercise: "テストサイドレイズMCP",
+      weight_kg: 10,
+      reps: 12,
+    });
+
+    const refused = await callTool(
+      db,
+      authInfoWith(userId, ["workouts:write"]),
+      "delete_exercise",
+      { exercise: "テストサイドレイズMCP" },
+    );
+    const refusedPayload = JSON.parse(refused.body.result!.content[0].text);
+    expect(refusedPayload.status).toBe("has_sets");
+    expect(refusedPayload.setsCount).toBe(1);
+
+    const forced = await callTool(
+      db,
+      authInfoWith(userId, ["workouts:write"]),
+      "delete_exercise",
+      { exercise: "テストサイドレイズMCP", force: true },
+    );
+    const forcedPayload = JSON.parse(forced.body.result!.content[0].text);
+    expect(forcedPayload.status).toBe("deleted");
+    expect(forcedPayload.deletedSets).toBe(1);
+  });
+
+  async function loggedSetId(): Promise<number> {
+    const { body } = await callTool(db, authInfoWith(userId, ["workouts:write"]), "log_sets", {
+      exercise: "ベンチ",
+      weight_kg: 100,
+      reps: 5,
+      performed_on: "2026-08-10",
+    });
+    expect(body.result?.isError).toBeFalsy();
+    const history = await callTool(
+      db,
+      authInfoWith(userId, ["workouts:read"]),
+      "get_exercise_history",
+      { exercise: "ベンチ", weight_kg: 100 },
+    );
+    const payload = JSON.parse(history.body.result!.content[0].text);
+    return payload.entries[0].id;
+  }
+
+  test("update_set edits weight_kg, reps, performed_on, and exercise", async () => {
+    const setId = await loggedSetId();
+    const { body } = await callTool(db, authInfoWith(userId, ["workouts:write"]), "update_set", {
+      set_id: setId,
+      weight_kg: 110,
+      reps: 6,
+      performed_on: "2026-08-11",
+      exercise: "スクワット",
+    });
+    const payload = JSON.parse(body.result!.content[0].text);
+    expect(payload).toMatchObject({
+      status: "updated",
+      exerciseName: "スクワット",
+      weightKg: 110,
+      reps: 6,
+      performedOn: "2026-08-11",
+    });
+  });
+
+  test("update_set with weight_kg: null switches the set to bodyweight", async () => {
+    const setId = await loggedSetId();
+    const { body } = await callTool(db, authInfoWith(userId, ["workouts:write"]), "update_set", {
+      set_id: setId,
+      weight_kg: null,
+    });
+    const payload = JSON.parse(body.result!.content[0].text);
+    expect(payload.status).toBe("updated");
+    expect(payload.weightKg).toBeNull();
+  });
+
+  test("update_set rejects a call with no fields to change", async () => {
+    const setId = await loggedSetId();
+    const { body } = await callTool(db, authInfoWith(userId, ["workouts:write"]), "update_set", {
+      set_id: setId,
+    });
+    expect(body.result?.isError).toBe(true);
+    expect(body.result?.content[0].text).toContain("no fields");
+  });
+
+  test("update_set cannot edit another user's set", async () => {
+    const [otherUser] = await db
+      .insert(users)
+      .values({ email: `other-${Math.random()}@example.com` })
+      .returning();
+    const otherLog = await callTool(
+      db,
+      authInfoWith(otherUser.id, ["workouts:write"]),
+      "log_sets",
+      { exercise: "ベンチ", weight_kg: 100, reps: 5 },
+    );
+    expect(otherLog.body.result?.isError).toBeFalsy();
+    const otherHistory = await callTool(
+      db,
+      authInfoWith(otherUser.id, ["workouts:read"]),
+      "get_exercise_history",
+      { exercise: "ベンチ", weight_kg: 100 },
+    );
+    const otherPayload = JSON.parse(otherHistory.body.result!.content[0].text);
+    const otherSetId = otherPayload.entries[0].id;
+
+    const { body } = await callTool(db, authInfoWith(userId, ["workouts:write"]), "update_set", {
+      set_id: otherSetId,
+      reps: 1,
+    });
+    expect(body.result?.isError).toBe(true);
+    expect(body.result?.content[0].text).toContain("not found");
+  });
+
+  test("delete_set deletes a set and returns its content", async () => {
+    const setId = await loggedSetId();
+    const { body } = await callTool(db, authInfoWith(userId, ["workouts:write"]), "delete_set", {
+      set_id: setId,
+    });
+    const payload = JSON.parse(body.result!.content[0].text);
+    expect(payload).toMatchObject({
+      status: "deleted",
+      exerciseName: "ベンチプレス",
+      weightKg: 100,
+      reps: 5,
+      performedOn: "2026-08-10",
+    });
+  });
+
+  test("delete_set on a non-existent id returns not_found", async () => {
+    const { body } = await callTool(db, authInfoWith(userId, ["workouts:write"]), "delete_set", {
+      set_id: 999999,
+    });
+    expect(body.result?.isError).toBe(true);
+    expect(body.result?.content[0].text).toContain("not found");
+  });
+
+  test("delete_set cannot delete another user's set", async () => {
+    const [otherUser] = await db
+      .insert(users)
+      .values({ email: `other-${Math.random()}@example.com` })
+      .returning();
+    await callTool(db, authInfoWith(otherUser.id, ["workouts:write"]), "log_sets", {
+      exercise: "ベンチ",
+      weight_kg: 100,
+      reps: 5,
+    });
+    const otherHistory = await callTool(
+      db,
+      authInfoWith(otherUser.id, ["workouts:read"]),
+      "get_exercise_history",
+      { exercise: "ベンチ", weight_kg: 100 },
+    );
+    const otherPayload = JSON.parse(otherHistory.body.result!.content[0].text);
+    const otherSetId = otherPayload.entries[0].id;
+
+    const { body } = await callTool(db, authInfoWith(userId, ["workouts:write"]), "delete_set", {
+      set_id: otherSetId,
+    });
+    expect(body.result?.isError).toBe(true);
+    expect(body.result?.content[0].text).toContain("not found");
+  });
 });

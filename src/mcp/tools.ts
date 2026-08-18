@@ -5,8 +5,12 @@ import {
   logSets,
   getExerciseHistory,
   getRecentWorkouts,
+  deleteSet,
+  updateSet,
+  type UpdateSetInput,
 } from "../domain/workouts";
-import { listExercises } from "../domain/exercises";
+import { listExercises, createUserExercise, deleteUserExercise } from "../domain/exercises";
+import { attachExerciseNames, serializeExercise } from "../api/serialize";
 import type { SupportedScope } from "../env";
 import {
   exerciseNameSchema,
@@ -40,6 +44,37 @@ export const getRecentWorkoutsInputSchema = z.object({
 
 export const listExercisesInputSchema = z.object({
   query: z.string().min(1).optional(),
+});
+
+export const createExerciseInputSchema = z.object({
+  name: exerciseNameSchema,
+  body_part: z.string().min(1),
+  aliases: z.array(z.string().min(1)).optional(),
+  // e.g. "bodyweight" for a bodyweight exercise (docs/design.md §5.1).
+  equipment: z.string().min(1).optional(),
+});
+
+export const deleteExerciseInputSchema = z
+  .object({
+    exercise: z.string().min(1).optional(),
+    exercise_id: z.number().int().optional(),
+    force: z.boolean().optional(),
+  })
+  .refine((v) => v.exercise !== undefined || v.exercise_id !== undefined, {
+    message: "either exercise or exercise_id is required",
+  });
+
+export const updateSetInputSchema = z.object({
+  set_id: z.number().int(),
+  // Omit to leave weight unchanged; pass null to switch to bodyweight (docs/design.md §5.1).
+  weight_kg: nullableWeightKgSchema,
+  reps: z.number().int().min(1).optional(),
+  performed_on: performedOnSchema,
+  exercise: exerciseNameSchema.optional(),
+});
+
+export const deleteSetInputSchema = z.object({
+  set_id: z.number().int(),
 });
 
 function textResult(payload: unknown): CallToolResult {
@@ -175,7 +210,7 @@ export function registerTools(server: McpServer, db: Db, authInfo: AuthInfo | un
         days: args.days,
         limit: args.limit,
       });
-      return textResult({ days });
+      return textResult({ days: await attachExerciseNames(db, days) });
     },
   );
 
@@ -194,13 +229,182 @@ export function registerTools(server: McpServer, db: Db, authInfo: AuthInfo | un
       if (typeof userId !== "number") return userId;
 
       const exercises = await listExercises(db, { userId, query: args.query });
+      return textResult({ exercises: exercises.map(serializeExercise) });
+    },
+  );
+
+  server.registerTool(
+    "create_exercise",
+    {
+      title: "Create exercise",
+      description:
+        "Adds a new exercise (name, body part, optional aliases/equipment) to the authenticated " +
+        "user's exercise list. Present the exercise details to the user for confirmation before " +
+        "calling this tool. Pass equipment: \"bodyweight\" for a bodyweight exercise.",
+      inputSchema: createExerciseInputSchema,
+    },
+    async (args) => {
+      const scopeError = requireScope(authInfo, "workouts:write");
+      if (scopeError) return scopeError;
+      const userId = requireUserId(authInfo);
+      if (typeof userId !== "number") return userId;
+
+      const result = await createUserExercise(db, {
+        userId,
+        name: args.name,
+        bodyPart: args.body_part,
+        aliases: args.aliases,
+        equipment: args.equipment,
+      });
+
+      if (result.status === "duplicate") {
+        return textResult({ status: "duplicate", exercise: serializeExercise(result.existing) });
+      }
+      return textResult({ status: "created", exercise: serializeExercise(result.exercise) });
+    },
+  );
+
+  server.registerTool(
+    "delete_exercise",
+    {
+      title: "Delete exercise",
+      description:
+        "Deletes a user-added exercise by exact name/alias or by id (from list_exercises). " +
+        "Preset exercises and other users' exercises cannot be deleted. By default refuses to " +
+        "delete an exercise that has logged sets — pass force: true to delete those sets too. " +
+        "Present the exact exercise (and, if it has sets, the record count) to the user for " +
+        "confirmation before calling this tool, especially with force: true.",
+      inputSchema: deleteExerciseInputSchema,
+    },
+    async (args) => {
+      const scopeError = requireScope(authInfo, "workouts:write");
+      if (scopeError) return scopeError;
+      const userId = requireUserId(authInfo);
+      if (typeof userId !== "number") return userId;
+
+      const result = await deleteUserExercise(db, {
+        userId,
+        exercise: args.exercise,
+        exerciseId: args.exercise_id,
+        force: args.force,
+      });
+
+      if (result.status === "not_found") {
+        return errorResult(`exercise not found: ${args.exercise ?? args.exercise_id}`);
+      }
+      if (result.status === "ambiguous") {
+        return textResult({
+          status: "ambiguous",
+          candidates: result.candidates.map(serializeExercise),
+        });
+      }
+      if (result.status === "preset_not_deletable") {
+        return textResult({
+          status: "preset_not_deletable",
+          exercise: serializeExercise(result.exercise),
+        });
+      }
+      if (result.status === "has_sets") {
+        return textResult({
+          status: "has_sets",
+          exercise: serializeExercise(result.exercise),
+          setsCount: result.setsCount,
+        });
+      }
       return textResult({
-        exercises: exercises.map((e) => ({
-          name: e.name,
-          aliases: e.aliases,
-          bodyPart: e.bodyPart,
-          equipment: e.equipment,
-        })),
+        status: "deleted",
+        exercise: serializeExercise(result.exercise),
+        deletedSets: result.deletedSets,
+      });
+    },
+  );
+
+  server.registerTool(
+    "update_set",
+    {
+      title: "Update a logged set",
+      description:
+        "Edits a previously logged set (weight, reps, date, and/or exercise) by set_id (from a " +
+        "read tool's history entries). Omit a field to leave it unchanged; pass weight_kg: null " +
+        "explicitly to change the set to bodyweight. Present the intended change to the user for " +
+        "confirmation before calling this tool.",
+      inputSchema: updateSetInputSchema,
+    },
+    async (args) => {
+      const scopeError = requireScope(authInfo, "workouts:write");
+      if (scopeError) return scopeError;
+      const userId = requireUserId(authInfo);
+      if (typeof userId !== "number") return userId;
+
+      const input: UpdateSetInput = {
+        userId,
+        setId: args.set_id,
+        reps: args.reps,
+        performedOn: args.performed_on,
+        exercise: args.exercise,
+      };
+      // Presence, not value, distinguishes "leave weight unchanged" from "set to bodyweight" —
+      // see the UpdateSetInput.weightKg comment in src/domain/workouts.ts.
+      if ("weight_kg" in args) {
+        input.weightKg = args.weight_kg ?? null;
+      }
+
+      const result = await updateSet(db, input);
+
+      if (result.status === "not_found") {
+        return errorResult(`set not found: ${args.set_id}`);
+      }
+      if (result.status === "no_fields") {
+        return errorResult(
+          "no fields to update: pass at least one of weight_kg, reps, performed_on, exercise",
+        );
+      }
+      if (result.status === "exercise_not_found") {
+        return errorResult(`exercise not found: ${args.exercise}`);
+      }
+      if (result.status === "ambiguous") {
+        return textResult({
+          status: "ambiguous",
+          candidates: result.candidates.map((c) => c.name),
+        });
+      }
+      return textResult({
+        status: "updated",
+        exerciseName: result.exerciseName,
+        weightKg: result.weightKg,
+        reps: result.reps,
+        performedOn: result.performedOn,
+        setIndex: result.setIndex,
+      });
+    },
+  );
+
+  server.registerTool(
+    "delete_set",
+    {
+      title: "Delete a logged set",
+      description:
+        "Deletes a single logged set by set_id (from a read tool's history entries). Only the " +
+        "authenticated user's own sets can be deleted. Present the exact set (exercise, weight, " +
+        "reps, date) to the user for confirmation before calling this tool.",
+      inputSchema: deleteSetInputSchema,
+    },
+    async (args) => {
+      const scopeError = requireScope(authInfo, "workouts:write");
+      if (scopeError) return scopeError;
+      const userId = requireUserId(authInfo);
+      if (typeof userId !== "number") return userId;
+
+      const result = await deleteSet(db, { userId, setId: args.set_id });
+      if (result.status === "not_found") {
+        return errorResult(`set not found: ${args.set_id}`);
+      }
+      return textResult({
+        status: "deleted",
+        exerciseName: result.exerciseName,
+        weightKg: result.weightKg,
+        reps: result.reps,
+        performedOn: result.performedOn,
       });
     },
   );

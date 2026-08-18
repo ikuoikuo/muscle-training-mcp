@@ -44,6 +44,26 @@ describe("deleteSet", () => {
     expect(remaining).toHaveLength(0);
   });
 
+  test("returns the deleted set's content so it can be shown to the user", async () => {
+    await logSets(db, {
+      userId,
+      exercise: "テストベンチ",
+      weightKg: 100,
+      reps: 5,
+      now: new Date("2026-08-17T03:00:00Z"),
+    });
+    const [row] = await db.select().from(workoutSets).where(eq(workoutSets.userId, userId));
+
+    const result = await deleteSet(db, { userId, setId: row.id });
+    expect(result.status).toBe("deleted");
+    if (result.status === "deleted") {
+      expect(result.exerciseName).toBe("テストベンチプレス");
+      expect(result.weightKg).toBe(100);
+      expect(result.reps).toBe(5);
+      expect(result.performedOn).toBe("2026-08-17");
+    }
+  });
+
   test("returns not_found and leaves the row intact when the set belongs to another user", async () => {
     const [otherUser] = await db
       .insert(users)

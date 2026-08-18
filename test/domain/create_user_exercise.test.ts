@@ -62,4 +62,17 @@ describe("createUserExercise", () => {
       expect(result.existing.name).toBe("テストベンチプレス");
     }
   });
+
+  test("creates a bodyweight exercise (docs/design.md §5.1)", async () => {
+    const result = await createUserExercise(db, {
+      userId,
+      name: "テストディップス",
+      bodyPart: "chest",
+      equipment: "bodyweight",
+    });
+    expect(result.status).toBe("created");
+    if (result.status === "created") {
+      expect(result.exercise.equipment).toBe("bodyweight");
+    }
+  });
 });
