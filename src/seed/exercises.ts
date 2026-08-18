@@ -275,4 +275,61 @@ export const exercisePresets: ExercisePreset[] = [
     bodyPart: "core",
     equipment: "dumbbell",
   },
+
+  // 自重（v1対象・2026-08-18確定 / docs/design.md §5.1）
+  // d8bdb36 で除外された定義を git show d8bdb36 -- src/seed/exercises.ts から復元したもの。
+  {
+    name: "ディップス",
+    aliases: ["dips", "チェストディップス"],
+    bodyPart: "chest",
+    equipment: "bodyweight",
+  },
+  {
+    name: "プッシュアップ",
+    aliases: ["腕立て伏せ", "腕立て", "push up", "プッシュアップ（腕立て）"],
+    bodyPart: "chest",
+    equipment: "bodyweight",
+  },
+  {
+    name: "チンニング",
+    aliases: ["懸垂", "pull up", "プルアップ", "チンアップ"],
+    bodyPart: "back",
+    equipment: "bodyweight",
+  },
+  {
+    name: "クランチ",
+    aliases: ["crunch", "腹筋クランチ"],
+    bodyPart: "core",
+    equipment: "bodyweight",
+  },
+  {
+    name: "シットアップ",
+    aliases: ["腹筋", "sit up"],
+    bodyPart: "core",
+    equipment: "bodyweight",
+  },
+  {
+    name: "レッグレイズ",
+    aliases: ["leg raise", "レッグレイズ（腹筋）"],
+    bodyPart: "core",
+    equipment: "bodyweight",
+  },
+  {
+    name: "ハンギングレッグレイズ",
+    aliases: ["hanging leg raise", "ハンギングレッグ"],
+    bodyPart: "core",
+    equipment: "bodyweight",
+  },
+  {
+    name: "アブローラー",
+    aliases: ["ab roller", "ab wheel", "腹筋ローラー"],
+    bodyPart: "core",
+    equipment: "bodyweight",
+  },
+  {
+    name: "ロシアンツイスト",
+    aliases: ["russian twist", "ロシアンツイスト（体幹）"],
+    bodyPart: "core",
+    equipment: "bodyweight",
+  },
 ];

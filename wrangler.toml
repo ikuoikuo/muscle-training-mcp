@@ -13,9 +13,25 @@ migrations_dir = "migrations"
 binding = "OAUTH_KV"
 id = "bf2354143d5b4847955de3a0fe61f974"
 
+[assets]
+directory = "./web/dist"
+binding = "ASSETS"
+
+# Rate Limiting binding for /mcp (this wrangler version predates the
+# top-level [[ratelimits]] syntax, so it goes through unsafe.bindings).
+[[unsafe.bindings]]
+name = "RATE_LIMITER"
+type = "ratelimit"
+namespace_id = "1001"
+
+  [unsafe.bindings.simple]
+  limit = 30
+  period = 60
+
 [vars]
 GOOGLE_CLIENT_ID = "890185394234-bfq3j2dptp3fdofljl9urknt05sothe8.apps.googleusercontent.com"
 
 # Secrets (set via `wrangler secret put <NAME>`, never committed here):
 #   GOOGLE_CLIENT_SECRET  - Google OAuth 2.0 client secret
 #   OAUTH_STATE_SECRET    - random 32+ byte value used to HMAC-sign the Google-hop state param
+#   SESSION_SECRET        - random 32+ byte value used to HMAC-sign the Web UI session cookie

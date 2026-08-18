@@ -1,0 +1,53 @@
+import { z } from "zod";
+
+// Shared between the MCP tool boundary (src/mcp/tools.ts) and the /api/* HTTP boundary
+// (src/api/sets.ts, src/api/exercises.ts) so validation can't drift between the two — see
+// the PR #3 review: reps:[] / sets:0 / reps:-5 / weight_kg=abc must be rejected at both.
+
+export const exerciseNameSchema = z.string().min(1);
+
+export const repsSchema = z.union([
+  z.number().int().min(1),
+  z.array(z.number().int().min(1)).min(1),
+]);
+
+export const setsCountSchema = z.number().int().min(1).optional();
+
+// Magnitude constraint for a weight in kg, reused with different optional/nullable wrapping
+// depending on the boundary. weight_kg is stored as NULL for bodyweight sets, never 0
+// (docs/design.md §5.1) — omitting or passing null must both mean "bodyweight".
+export const weightKgSchema = z.number().min(0);
+export const nullableWeightKgSchema = weightKgSchema.nullable().optional();
+
+export const performedOnSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "performedOn must be in YYYY-MM-DD format")
+  .optional();
+
+export const logSetsBodySchema = z.object({
+  exercise: exerciseNameSchema,
+  weightKg: nullableWeightKgSchema,
+  reps: repsSchema,
+  sets: setsCountSchema,
+  performedOn: performedOnSchema,
+});
+
+// Parses a query-string integer, rejecting non-numeric input (including "abc" -> NaN) instead
+// of silently letting NaN reach a SQL query. Absent params stay absent.
+function queryInt(min: number, max: number) {
+  return z.preprocess(
+    (val) => (val === undefined ? undefined : Number(val)),
+    z.number().int().min(min).max(max).optional(),
+  );
+}
+
+export const exerciseHistoryLimitSchema = queryInt(1, 100);
+export const recentWorkoutsDaysSchema = queryInt(1, 90);
+export const recentWorkoutsLimitSchema = queryInt(1, 200);
+
+// weight_kg on GET /api/exercises/history: a number filters to that weight, "bodyweight"
+// filters to weight_kg IS NULL, omitted returns every record. See docs/design.md §6.
+export const weightKgQueryParamSchema = z.preprocess(
+  (val) => (val === undefined || val === "bodyweight" ? val : Number(val)),
+  z.union([z.literal("bodyweight"), weightKgSchema]).optional(),
+);
