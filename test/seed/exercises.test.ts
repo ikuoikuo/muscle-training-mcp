@@ -44,9 +44,26 @@ describe("exercisePresets", () => {
     }
   });
 
-  test("excludes bodyweight exercises pending the FUJ-663 decision", () => {
-    for (const preset of exercisePresets) {
-      expect(preset.equipment).not.toBe("bodyweight");
+  test("includes bodyweight exercises with pull-up and push-up aliases (FUJ-663, 2026-08-18確定)", () => {
+    const bodyweight = exercisePresets.filter((p) => p.equipment === "bodyweight");
+    expect(bodyweight.length).toBeGreaterThan(0);
+    for (const preset of bodyweight) {
+      expect(preset.aliases.length).toBeGreaterThanOrEqual(2);
+    }
+
+    const normalizedAliases = bodyweight.flatMap((p) => p.aliases.map((a) => a.toLowerCase()));
+    expect(normalizedAliases).toContain("プルアップ");
+    expect(normalizedAliases).toContain("pull-up");
+    expect(normalizedAliases).toContain("プッシュアップ");
+    expect(normalizedAliases).toContain("push-up");
+  });
+
+  test("bodyweight presets are not timed/cardio exercises out of v1 scope", () => {
+    const bodyweight = exercisePresets.filter((p) => p.equipment === "bodyweight");
+    for (const preset of bodyweight) {
+      const haystack = [preset.name, ...preset.aliases].join(" ").toLowerCase();
+      expect(haystack).not.toContain("プランク");
+      expect(haystack).not.toContain("plank");
     }
   });
 });

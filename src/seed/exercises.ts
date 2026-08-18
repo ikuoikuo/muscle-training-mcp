@@ -275,4 +275,42 @@ export const exercisePresets: ExercisePreset[] = [
     bodyPart: "core",
     equipment: "dumbbell",
   },
+
+  // 自重（v1対象・2026-08-18確定 / docs/design.md §5.1）
+  {
+    name: "懸垂",
+    aliases: ["チンニング", "プルアップ", "pull-up", "pullup", "chin-up"],
+    bodyPart: "back",
+    equipment: "bodyweight",
+  },
+  {
+    name: "ディップス",
+    aliases: ["dips", "dip"],
+    bodyPart: "chest",
+    equipment: "bodyweight",
+  },
+  {
+    name: "腕立て伏せ",
+    aliases: ["プッシュアップ", "push-up", "pushup"],
+    bodyPart: "chest",
+    equipment: "bodyweight",
+  },
+  {
+    name: "クランチ",
+    aliases: ["腹筋", "sit-up", "situp", "crunch"],
+    bodyPart: "core",
+    equipment: "bodyweight",
+  },
+  {
+    name: "レッグレイズ",
+    aliases: ["leg raise", "レッグレイズ（自重）"],
+    bodyPart: "core",
+    equipment: "bodyweight",
+  },
+  {
+    name: "バックエクステンション",
+    aliases: ["back extension", "ハイパーエクステンション", "hyperextension"],
+    bodyPart: "back",
+    equipment: "bodyweight",
+  },
 ];
