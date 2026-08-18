@@ -13,6 +13,10 @@ migrations_dir = "migrations"
 binding = "OAUTH_KV"
 id = "bf2354143d5b4847955de3a0fe61f974"
 
+[assets]
+directory = "./web/dist"
+binding = "ASSETS"
+
 [vars]
 GOOGLE_CLIENT_ID = "890185394234-bfq3j2dptp3fdofljl9urknt05sothe8.apps.googleusercontent.com"
 

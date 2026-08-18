@@ -51,11 +51,16 @@ function fakeOAuthHelpers(overrides: Partial<OAuthHelpers> = {}): OAuthHelpers {
   } as OAuthHelpers;
 }
 
+const fakeAssets = {
+  fetch: async () => new Response("not found", { status: 404 }),
+} as unknown as Fetcher;
+
 function baseEnv(oauthProvider: OAuthHelpers): Env {
   return {
     DB: env.DB,
     OAUTH_KV: env.OAUTH_KV,
     OAUTH_PROVIDER: oauthProvider,
+    ASSETS: fakeAssets,
     GOOGLE_CLIENT_ID: "google-client-id",
     GOOGLE_CLIENT_SECRET: "google-client-secret",
     OAUTH_STATE_SECRET: STATE_SECRET,
