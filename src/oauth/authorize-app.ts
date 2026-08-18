@@ -7,6 +7,7 @@ import { createDb } from "../db/client";
 import { allowedEmails, users } from "../db/schema";
 import { signState, verifyState } from "./state";
 import { buildGoogleAuthorizeUrl, exchangeGoogleCode, fetchGoogleUser } from "./google";
+import { PRIVACY_PAGE } from "../privacy-page";
 
 function callbackUrl(requestUrl: string): string {
   return new URL("/callback", requestUrl).toString();
@@ -27,6 +28,8 @@ async function findOrCreateUser(db: ReturnType<typeof createDb>, email: string) 
 export function createAuthorizeApp(opts: { fetchImpl?: typeof fetch } = {}) {
   const fetchImpl = opts.fetchImpl ?? fetch;
   const app = new Hono<{ Bindings: Env }>();
+
+  app.get("/privacy", (c) => c.html(PRIVACY_PAGE));
 
   app.get("/authorize", async (c) => {
     let oauthRequest: AuthRequest;

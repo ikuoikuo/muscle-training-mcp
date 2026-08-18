@@ -59,6 +59,7 @@ function baseEnv(oauthProvider: OAuthHelpers): Env {
     GOOGLE_CLIENT_ID: "google-client-id",
     GOOGLE_CLIENT_SECRET: "google-client-secret",
     OAUTH_STATE_SECRET: STATE_SECRET,
+    RATE_LIMITER: env.RATE_LIMITER,
   };
 }
 
