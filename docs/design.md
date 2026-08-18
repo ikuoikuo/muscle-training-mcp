@@ -287,6 +287,8 @@ FUJ-669 で確定した画面設計に含まれるため、v1 の対象とする
 
 **種目別履歴（`ExerciseHistory.tsx`）には編集・削除の導線を置かない**（変更なし・読み取り専用のまま）。1行が「同じ重量の複数セットを日付横断で集計した最高レップ」なので、どのセットを指すか一意に決まらず、編集・削除の対象として不適切。
 
+**既知の制限（v1）**: 履歴画面は `getRecentWorkouts()` を引数なしで呼んでおり、既定で**直近30日・最大200セット**しか取得しない（サーバ側は `getRecentWorkouts`（`src/domain/workouts.ts`）が `performed_on desc, set_index desc` で200件で打ち切り）。つまり**31日以上前の記録、または30日以内でも合計200セットを超えた分の古い記録は、このアコーディオンからも編集・削除できない**。窓を広げる・ページングを足すのは今回のFBの範囲を超えるため v1 では対応しない。この範囲外の記録を直したい場合はチャット（`update_set` / `delete_set`）を使う。
+
 ```
 履歴画面（展開後のイメージ）
 ┌─────────────────────────────┐
@@ -354,9 +356,9 @@ FUJ-669 で確定した画面設計に含まれるため、v1 の対象とする
 
 #### API への要求（フロントエンド実装前提）
 
-現行の UI 用 API（`src/api/sets.ts`）は `POST /`・`DELETE /:id`・`GET /today` のみで、更新系エンドポイントがない。上記の編集シートには次が必要（FUJ-665 側で確認）:
+現行の UI 用 API（`src/api/sets.ts`）は `POST /`・`DELETE /:id`・`GET /today` のみで、更新系エンドポイントがない。上記の編集シートには次が必要（`FUJ-684` で実装中）:
 
-- **`PATCH /api/sets/:id`**（body: `{ weightKg?: number | null, reps?: number }`）— ドメイン層の `update_set` 相当を薄くラップすれば足りる。`performed_on` / `exercise` はUIから渡さないため未対応のままでよい
+- **`PATCH /api/sets/:id`**（body: `{ weightKg?: number | null, reps?: number, performedOn?: string, exercise?: string }`）— ドメイン層の `updateSet()` が4フィールドとも対応済みのためそのまま使える。**`performed_on` / `exercise` は API としては対応しているが、UIからは渡さない**（v1 の編集シートは重量・レップのみを出す。上記「編集できる項目」参照）
 
 #### 影響するコンポーネント / 新規
 
