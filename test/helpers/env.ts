@@ -18,6 +18,7 @@ export function testEnv(overrides: Partial<Env> = {}): Env {
     GOOGLE_CLIENT_SECRET: "google-client-secret",
     OAUTH_STATE_SECRET: "test-state-secret",
     SESSION_SECRET,
+    RATE_LIMITER: env.RATE_LIMITER,
     ...overrides,
   };
 }
