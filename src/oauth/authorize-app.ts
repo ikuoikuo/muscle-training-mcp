@@ -1,10 +1,9 @@
 import { Hono } from "hono";
-import { eq } from "drizzle-orm";
 import { AuthorizationError, type AuthRequest } from "@cloudflare/workers-oauth-provider";
 import type { Env } from "../env";
 import { SUPPORTED_SCOPES, type SupportedScope } from "../env";
 import { createDb } from "../db/client";
-import { allowedEmails, users } from "../db/schema";
+import { findOrCreateUser, isEmailInvited } from "../domain/users";
 import { signState, verifyState } from "./state";
 import { buildGoogleAuthorizeUrl, exchangeGoogleCode, fetchGoogleUser } from "./google";
 
@@ -15,13 +14,6 @@ function callbackUrl(requestUrl: string): string {
 function grantedScopeFor(requested: string[]): SupportedScope[] {
   const wanted = requested.length > 0 ? requested : SUPPORTED_SCOPES;
   return SUPPORTED_SCOPES.filter((s) => wanted.includes(s));
-}
-
-async function findOrCreateUser(db: ReturnType<typeof createDb>, email: string) {
-  const [existing] = await db.select().from(users).where(eq(users.email, email));
-  if (existing) return existing;
-  const [created] = await db.insert(users).values({ email }).returning();
-  return created;
 }
 
 export function createAuthorizeApp(opts: { fetchImpl?: typeof fetch } = {}) {
@@ -88,11 +80,7 @@ export function createAuthorizeApp(opts: { fetchImpl?: typeof fetch } = {}) {
     const googleUser = await fetchGoogleUser(accessToken, fetchImpl);
 
     const db = createDb(c.env.DB);
-    const [invited] = await db
-      .select()
-      .from(allowedEmails)
-      .where(eq(allowedEmails.email, googleUser.email));
-    if (!invited) {
+    if (!(await isEmailInvited(db, googleUser.email))) {
       return c.text("このメールアドレスは招待されていません。", 403);
     }
 
