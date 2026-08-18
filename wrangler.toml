@@ -14,7 +14,7 @@ binding = "OAUTH_KV"
 id = "bf2354143d5b4847955de3a0fe61f974"
 
 [vars]
-GOOGLE_CLIENT_ID = "REPLACE_WITH_GOOGLE_OAUTH_CLIENT_ID"
+GOOGLE_CLIENT_ID = "890185394234-bfq3j2dptp3fdofljl9urknt05sothe8.apps.googleusercontent.com"
 
 # Secrets (set via `wrangler secret put <NAME>`, never committed here):
 #   GOOGLE_CLIENT_SECRET  - Google OAuth 2.0 client secret
