@@ -1,0 +1,2 @@
+GOOGLE_CLIENT_SECRET=replace-with-google-oauth-client-secret
+OAUTH_STATE_SECRET=replace-with-a-long-random-string
