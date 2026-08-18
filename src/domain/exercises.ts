@@ -190,6 +190,11 @@ export async function deleteUserExercise(
     if (count > 0) return { status: "has_sets", exercise, setsCount: count };
   }
 
+  // Scoped by exercise only, deliberately: D1 enforces the workout_sets -> exercises foreign
+  // key, so any row left pointing at this exercise makes the DELETE below fail. Adding
+  // `userId` here would trade an impossible state (only presets and your own exercises are ever
+  // visible to logSets()/updateSet(), so nobody else can have sets on it) for a raw
+  // FOREIGN KEY error in that same state.
   const deletedSetRows = input.force
     ? await db
         .delete(workoutSets)
