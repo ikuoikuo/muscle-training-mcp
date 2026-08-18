@@ -1,9 +1,21 @@
 name = "muscle-training-mcp"
 main = "src/index.ts"
 compatibility_date = "2024-11-01"
+compatibility_flags = ["global_fetch_strictly_public"]
 
 [[d1_databases]]
 binding = "DB"
 database_name = "muscle-training-mcp"
 database_id = "REPLACE_WITH_D1_DATABASE_ID"
 migrations_dir = "migrations"
+
+[[kv_namespaces]]
+binding = "OAUTH_KV"
+id = "REPLACE_WITH_OAUTH_KV_NAMESPACE_ID"
+
+[vars]
+GOOGLE_CLIENT_ID = "REPLACE_WITH_GOOGLE_OAUTH_CLIENT_ID"
+
+# Secrets (set via `wrangler secret put <NAME>`, never committed here):
+#   GOOGLE_CLIENT_SECRET  - Google OAuth 2.0 client secret
+#   OAUTH_STATE_SECRET    - random 32+ byte value used to HMAC-sign the Google-hop state param
