@@ -1,13 +1,19 @@
-import { and, desc, eq, max, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, max, sql, type SQL } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { workoutSets } from "../db/schema";
 import { resolveExercise, type ExerciseRecord } from "./exercises";
 import { todayInJst } from "./date";
 
+// weight_kg is NULL for bodyweight exercises (docs/design.md §5.1) and never 0 — SQL `= NULL`
+// is always false, so callers must branch through this helper instead of `eq(weightKg, ...)`.
+function weightCondition(weightKg: number | null): SQL {
+  return weightKg === null ? isNull(workoutSets.weightKg) : eq(workoutSets.weightKg, weightKg);
+}
+
 export type LogSetsInput = {
   userId: number;
   exercise: string;
-  weightKg: number;
+  weightKg: number | null;
   reps: number | number[];
   sets?: number;
   performedOn?: string;
@@ -88,7 +94,7 @@ async function bestRepsAtWeight(
     userId,
     exerciseId,
     weightKg,
-  }: { userId: number; exerciseId: number; weightKg: number },
+  }: { userId: number; exerciseId: number; weightKg: number | null },
 ): Promise<number | null> {
   const [row] = await db
     .select({ maxReps: max(workoutSets.reps) })
@@ -97,7 +103,7 @@ async function bestRepsAtWeight(
       and(
         eq(workoutSets.userId, userId),
         eq(workoutSets.exerciseId, exerciseId),
-        eq(workoutSets.weightKg, weightKg),
+        weightCondition(weightKg),
       ),
     );
   return row?.maxReps ?? null;
@@ -120,7 +126,7 @@ export type GetExerciseHistoryResult =
         reps: number;
         setIndex: number;
       }[];
-      bestAtWeight?: { weightKg: number; maxReps: number; lastPerformedOn: string };
+      bestAtWeight?: { weightKg: number | null; maxReps: number; lastPerformedOn: string };
     }
   | { status: "ambiguous"; candidates: ExerciseRecord[] }
   | { status: "not_found" };
@@ -136,13 +142,15 @@ export async function getExerciseHistory(
   if (resolution.status !== "resolved") return resolution;
 
   const exercise = resolution.exercise;
-  const conditions = [
+  const baseConditions = [
     eq(workoutSets.userId, input.userId),
     eq(workoutSets.exerciseId, exercise.id),
   ];
-  if (input.weightKg !== undefined) {
-    conditions.push(eq(workoutSets.weightKg, input.weightKg));
-  }
+  // Omitting weight_kg returns every entry, bodyweight (NULL) included (docs/design.md §6).
+  const entryConditions =
+    input.weightKg !== undefined
+      ? [...baseConditions, weightCondition(input.weightKg)]
+      : baseConditions;
 
   const entries = await db
     .select({
@@ -152,24 +160,36 @@ export async function getExerciseHistory(
       setIndex: workoutSets.setIndex,
     })
     .from(workoutSets)
-    .where(and(...conditions))
+    .where(and(...entryConditions))
     .orderBy(desc(workoutSets.performedOn), desc(workoutSets.setIndex))
     .limit(input.limit ?? 20);
 
+  // Self-best is computed per weight. When weight_kg is given, use it directly. Otherwise it
+  // only makes sense for exercises that have no weight variation at all (bodyweight, §5.1) —
+  // there the entries are always weight_kg IS NULL, so that's the population to aggregate.
+  // For a normal weighted exercise queried without weight_kg, no single weight is implied, so
+  // no self-best is computed (unchanged from the pre-bodyweight behaviour).
+  const effectiveWeightKg =
+    input.weightKg !== undefined
+      ? input.weightKg
+      : exercise.equipment === "bodyweight"
+        ? null
+        : undefined;
+
   let bestAtWeight:
-    | { weightKg: number; maxReps: number; lastPerformedOn: string }
+    | { weightKg: number | null; maxReps: number; lastPerformedOn: string }
     | undefined;
-  if (input.weightKg !== undefined) {
+  if (effectiveWeightKg !== undefined) {
     const [row] = await db
       .select({
         maxReps: max(workoutSets.reps),
         lastPerformedOn: sql<string>`max(${workoutSets.performedOn})`,
       })
       .from(workoutSets)
-      .where(and(...conditions));
+      .where(and(...baseConditions, weightCondition(effectiveWeightKg)));
     if (row?.maxReps != null) {
       bestAtWeight = {
-        weightKg: input.weightKg,
+        weightKg: effectiveWeightKg,
         maxReps: row.maxReps,
         lastPerformedOn: row.lastPerformedOn,
       };

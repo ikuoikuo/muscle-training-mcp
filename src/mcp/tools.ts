@@ -16,7 +16,9 @@ const repsSchema = z.union([
 
 export const logSetsInputSchema = z.object({
   exercise: z.string().min(1),
-  weight_kg: z.number().min(0),
+  // Omit (or pass null) to record a bodyweight set — weight_kg is stored as NULL, never 0
+  // (docs/design.md §5.1).
+  weight_kg: z.number().min(0).nullable().optional(),
   reps: repsSchema,
   sets: z.number().int().min(1).optional(),
   performed_on: z
@@ -91,7 +93,7 @@ export function registerTools(server: McpServer, db: Db, authInfo: AuthInfo | un
       const result = await logSets(db, {
         userId,
         exercise: args.exercise,
-        weightKg: args.weight_kg,
+        weightKg: args.weight_kg ?? null,
         reps: args.reps,
         sets: args.sets,
         performedOn: args.performed_on,
