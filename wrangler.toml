@@ -6,12 +6,12 @@ compatibility_flags = ["global_fetch_strictly_public"]
 [[d1_databases]]
 binding = "DB"
 database_name = "muscle-training-mcp"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "6089727d-aedd-4eb2-bbde-a15a10139473"
 migrations_dir = "migrations"
 
 [[kv_namespaces]]
 binding = "OAUTH_KV"
-id = "REPLACE_WITH_OAUTH_KV_NAMESPACE_ID"
+id = "bf2354143d5b4847955de3a0fe61f974"
 
 [vars]
 GOOGLE_CLIENT_ID = "REPLACE_WITH_GOOGLE_OAUTH_CLIENT_ID"
