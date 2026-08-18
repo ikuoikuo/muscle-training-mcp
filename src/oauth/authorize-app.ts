@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { AuthorizationError, type AuthRequest } from "@cloudflare/workers-oauth-provider";
 import type { Env } from "../env";
 import { SUPPORTED_SCOPES, type SupportedScope } from "../env";
@@ -6,6 +7,12 @@ import { createDb } from "../db/client";
 import { findOrCreateUser, isEmailInvited } from "../domain/users";
 import { signState, verifyState } from "./state";
 import { buildGoogleAuthorizeUrl, exchangeGoogleCode, fetchGoogleUser } from "./google";
+
+// Binds this authorization flow to the browser that started it, mirroring
+// src/api/auth.ts's login_state cookie — prevents an attacker from completing their own
+// Google login and replaying the resulting code+state into a victim's browser (login CSRF).
+const LOGIN_STATE_COOKIE = "login_state";
+const LOGIN_STATE_MAX_AGE_SECONDS = 600;
 
 function callbackUrl(requestUrl: string): string {
   return new URL("/callback", requestUrl).toString();
@@ -42,7 +49,15 @@ export function createAuthorizeApp(opts: { fetchImpl?: typeof fetch } = {}) {
       return c.text("Unknown OAuth client", 400);
     }
 
-    const state = await signState(c.env.OAUTH_STATE_SECRET, oauthRequest);
+    const browserNonce = crypto.randomUUID();
+    const state = await signState(c.env.OAUTH_STATE_SECRET, oauthRequest, browserNonce);
+    setCookie(c, LOGIN_STATE_COOKIE, browserNonce, {
+      httpOnly: true,
+      secure: true,
+      sameSite: "Lax",
+      path: "/",
+      maxAge: LOGIN_STATE_MAX_AGE_SECONDS,
+    });
     const googleUrl = buildGoogleAuthorizeUrl(
       {
         clientId: c.env.GOOGLE_CLIENT_ID,
@@ -57,15 +72,21 @@ export function createAuthorizeApp(opts: { fetchImpl?: typeof fetch } = {}) {
   app.get("/callback", async (c) => {
     const code = c.req.query("code");
     const state = c.req.query("state");
+    const expectedBrowserNonce = getCookie(c, LOGIN_STATE_COOKIE);
+    deleteCookie(c, LOGIN_STATE_COOKIE, { path: "/" });
     if (!code || !state) {
       return c.text("Missing code or state parameter", 400);
     }
 
     let authRequest: AuthRequest;
+    let browserNonce: string;
     try {
-      authRequest = await verifyState(c.env.OAUTH_STATE_SECRET, state);
+      ({ authRequest, browserNonce } = await verifyState(c.env.OAUTH_STATE_SECRET, state));
     } catch {
       return c.text("Invalid or expired state parameter", 400);
+    }
+    if (!expectedBrowserNonce || expectedBrowserNonce !== browserNonce) {
+      return c.text("Invalid or expired login state", 400);
     }
 
     const accessToken = await exchangeGoogleCode(

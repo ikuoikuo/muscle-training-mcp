@@ -53,9 +53,10 @@ describe("GET /google/callback", () => {
           return new Response(JSON.stringify({ access_token: "google-token" }), { status: 200 });
         }
         if (url.includes("googleapis.com/oauth2/v3/userinfo")) {
-          return new Response(JSON.stringify({ email: "uninvited@example.com", sub: "1" }), {
-            status: 200,
-          });
+          return new Response(
+            JSON.stringify({ email: "uninvited@example.com", sub: "1", email_verified: true }),
+            { status: 200 },
+          );
         }
         throw new Error(`unexpected fetch: ${url}`);
       },
@@ -78,9 +79,10 @@ describe("GET /google/callback", () => {
           return new Response(JSON.stringify({ access_token: "google-token" }), { status: 200 });
         }
         if (url.includes("googleapis.com/oauth2/v3/userinfo")) {
-          return new Response(JSON.stringify({ email: "invited@example.com", sub: "1" }), {
-            status: 200,
-          });
+          return new Response(
+            JSON.stringify({ email: "invited@example.com", sub: "1", email_verified: true }),
+            { status: 200 },
+          );
         }
         throw new Error(`unexpected fetch: ${url}`);
       },

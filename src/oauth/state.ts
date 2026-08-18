@@ -2,6 +2,10 @@ import type { AuthRequest } from "@cloudflare/workers-oauth-provider";
 
 type StatePayload = {
   authRequest: AuthRequest;
+  // Bound to a login_state cookie set on the initiating browser (src/oauth/authorize-app.ts),
+  // so a callback replayed with an attacker's own valid code+state can't be used to log a
+  // victim's browser into the attacker's account (login CSRF).
+  browserNonce: string;
   nonce: string;
   iat: number;
 };
@@ -41,9 +45,11 @@ async function hmacKey(secret: string): Promise<CryptoKey> {
 export async function signState(
   secret: string,
   authRequest: AuthRequest,
+  browserNonce: string,
 ): Promise<string> {
   const payload: StatePayload = {
     authRequest,
+    browserNonce,
     nonce: crypto.randomUUID(),
     iat: Math.floor(Date.now() / 1000),
   };
@@ -57,7 +63,7 @@ export async function verifyState(
   secret: string,
   state: string,
   maxAgeSeconds = 600,
-): Promise<AuthRequest> {
+): Promise<{ authRequest: AuthRequest; browserNonce: string }> {
   const [encodedPayload, encodedSig] = state.split(".");
   if (!encodedPayload || !encodedSig) {
     throw new Error("malformed state parameter");
@@ -80,5 +86,5 @@ export async function verifyState(
     throw new Error("state parameter expired");
   }
 
-  return payload.authRequest;
+  return { authRequest: payload.authRequest, browserNonce: payload.browserNonce };
 }

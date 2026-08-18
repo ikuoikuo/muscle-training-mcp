@@ -60,4 +60,16 @@ describe("workouts API", () => {
     expect(body.days[0].entries).toHaveLength(2);
     expect(body.days[0].entries[0]).toMatchObject({ exerciseName: "テストベンチプレス" });
   });
+
+  // Regression test for the PR #3 review's local repro (issuecomment-5323528639):
+  // ?days=abc used to become NaN and silently return 200 with an empty result.
+  test("GET /recent?days=abc returns 400 instead of a silent empty result", async () => {
+    const app = createWorkoutsApp();
+    const res = await app.request(
+      "https://ui.example.com/recent?days=abc",
+      { headers: { cookie } },
+      testEnv(),
+    );
+    expect(res.status).toBe(400);
+  });
 });

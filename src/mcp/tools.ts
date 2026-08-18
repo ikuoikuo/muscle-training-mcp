@@ -8,28 +8,28 @@ import {
 } from "../domain/workouts";
 import { listExercises } from "../domain/exercises";
 import type { SupportedScope } from "../env";
-
-const repsSchema = z.union([
-  z.number().int().min(1),
-  z.array(z.number().int().min(1)).min(1),
-]);
+import {
+  exerciseNameSchema,
+  nullableWeightKgSchema,
+  performedOnSchema,
+  repsSchema,
+  setsCountSchema,
+  weightKgSchema,
+} from "../schemas";
 
 export const logSetsInputSchema = z.object({
-  exercise: z.string().min(1),
+  exercise: exerciseNameSchema,
   // Omit (or pass null) to record a bodyweight set — weight_kg is stored as NULL, never 0
   // (docs/design.md §5.1).
-  weight_kg: z.number().min(0).nullable().optional(),
+  weight_kg: nullableWeightKgSchema,
   reps: repsSchema,
-  sets: z.number().int().min(1).optional(),
-  performed_on: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "performed_on must be in YYYY-MM-DD format")
-    .optional(),
+  sets: setsCountSchema,
+  performed_on: performedOnSchema,
 });
 
 export const getExerciseHistoryInputSchema = z.object({
-  exercise: z.string().min(1),
-  weight_kg: z.number().min(0).optional(),
+  exercise: exerciseNameSchema,
+  weight_kg: weightKgSchema.optional(),
   limit: z.number().int().min(1).max(100).optional(),
 });
 

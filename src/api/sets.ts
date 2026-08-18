@@ -4,6 +4,7 @@ import { createDb } from "../db/client";
 import { logSets, deleteSet, getRecentWorkouts } from "../domain/workouts";
 import { requireSession, type SessionUser } from "./middleware";
 import { attachExerciseNames, serializeExercise } from "./serialize";
+import { logSetsBodySchema } from "../schemas";
 
 type Bindings = { Bindings: Env; Variables: { user: SessionUser } };
 
@@ -13,18 +14,12 @@ export function createSetsApp() {
 
   app.post("/", async (c) => {
     const userId = c.get("user").userId;
-    const body = await c.req.json<{
-      exercise?: string;
-      // Omit or pass null for a bodyweight set — weight_kg is stored as NULL, never 0
-      // (docs/design.md §5.1).
-      weightKg?: number | null;
-      reps?: number | number[];
-      sets?: number;
-      performedOn?: string;
-    }>();
-    if (!body.exercise || body.reps === undefined) {
-      return c.json({ error: "exercise and reps are required" }, 400);
+    const raw = await c.req.json().catch(() => undefined);
+    const parsed = logSetsBodySchema.safeParse(raw);
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? "invalid request body" }, 400);
     }
+    const body = parsed.data;
 
     const result = await logSets(createDb(c.env.DB), {
       userId,

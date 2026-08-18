@@ -11,6 +11,7 @@ import {
 } from "../domain/workouts";
 import { requireSession, type SessionUser } from "./middleware";
 import { serializeExercise } from "./serialize";
+import { exerciseHistoryLimitSchema, weightKgQueryParamSchema } from "../schemas";
 
 type Bindings = { Bindings: Env; Variables: { user: SessionUser } };
 
@@ -62,19 +63,17 @@ export function createExercisesApp() {
 
     // weight_kg=<number> filters to that weight; weight_kg=bodyweight filters to weight_kg IS
     // NULL; omitted returns every record (bodyweight included). See docs/design.md §6.
-    const weightKgParam = c.req.query("weight_kg");
-    const limitParam = c.req.query("limit");
-    const weightKg =
-      weightKgParam === undefined
-        ? undefined
-        : weightKgParam === "bodyweight"
-          ? null
-          : Number(weightKgParam);
+    const weightKgParsed = weightKgQueryParamSchema.safeParse(c.req.query("weight_kg"));
+    const limitParsed = exerciseHistoryLimitSchema.safeParse(c.req.query("limit"));
+    if (!weightKgParsed.success || !limitParsed.success) {
+      return c.json({ error: "invalid weight_kg or limit query param" }, 400);
+    }
+    const weightKg = weightKgParsed.data === "bodyweight" ? null : weightKgParsed.data;
     const result: GetExerciseHistoryResult = await getExerciseHistory(createDb(c.env.DB), {
       userId,
       exercise,
       weightKg,
-      limit: limitParam !== undefined ? Number(limitParam) : undefined,
+      limit: limitParsed.data,
     });
     if (result.status === "not_found") return c.json({ status: "not_found" }, 404);
     if (result.status === "ambiguous") return ambiguousResponse(c, result.candidates);

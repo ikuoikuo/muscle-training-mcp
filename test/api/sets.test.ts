@@ -195,4 +195,51 @@ describe("sets API", () => {
     );
     expect(res.status).toBe(400);
   });
+
+  // Regression tests for the PR #3 review's local repro (issuecomment-5323528639): these all
+  // used to reach the domain layer unvalidated and either 500 or silently save a bad row.
+  test("POST / returns 400 for an empty reps array instead of 500", async () => {
+    const app = createSetsApp();
+    const res = await app.request(
+      "https://ui.example.com/",
+      {
+        method: "POST",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ exercise: "テストベンチ", weightKg: 100, reps: [] }),
+      },
+      testEnv(),
+    );
+    expect(res.status).toBe(400);
+  });
+
+  test("POST / returns 400 for sets: 0 instead of 500", async () => {
+    const app = createSetsApp();
+    const res = await app.request(
+      "https://ui.example.com/",
+      {
+        method: "POST",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ exercise: "テストベンチ", weightKg: 100, reps: 5, sets: 0 }),
+      },
+      testEnv(),
+    );
+    expect(res.status).toBe(400);
+  });
+
+  test("POST / returns 400 for negative reps instead of saving an invalid row", async () => {
+    const app = createSetsApp();
+    const res = await app.request(
+      "https://ui.example.com/",
+      {
+        method: "POST",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ exercise: "テストベンチ", weightKg: 100, reps: -5 }),
+      },
+      testEnv(),
+    );
+    expect(res.status).toBe(400);
+
+    const rows = await db.select().from(workoutSets).where(eq(workoutSets.userId, user.id));
+    expect(rows).toHaveLength(0);
+  });
 });

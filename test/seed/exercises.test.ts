@@ -44,18 +44,32 @@ describe("exercisePresets", () => {
     }
   });
 
-  test("includes bodyweight exercises with pull-up and push-up aliases (FUJ-663, 2026-08-18確定)", () => {
+  test("restores the exact 9 bodyweight presets removed in d8bdb36 (FUJ-664, 2026-08-18確定)", () => {
     const bodyweight = exercisePresets.filter((p) => p.equipment === "bodyweight");
-    expect(bodyweight.length).toBeGreaterThan(0);
+    const names = bodyweight.map((p) => p.name);
+    expect(new Set(names)).toEqual(
+      new Set([
+        "ディップス",
+        "プッシュアップ",
+        "チンニング",
+        "クランチ",
+        "シットアップ",
+        "レッグレイズ",
+        "ハンギングレッグレイズ",
+        "アブローラー",
+        "ロシアンツイスト",
+      ]),
+    );
     for (const preset of bodyweight) {
       expect(preset.aliases.length).toBeGreaterThanOrEqual(2);
     }
+  });
 
-    const normalizedAliases = bodyweight.flatMap((p) => p.aliases.map((a) => a.toLowerCase()));
-    expect(normalizedAliases).toContain("プルアップ");
-    expect(normalizedAliases).toContain("pull-up");
-    expect(normalizedAliases).toContain("プッシュアップ");
-    expect(normalizedAliases).toContain("push-up");
+  test("チンニング carries 懸垂 as an alias rather than as its own preset (d8bdb36の元定義通り)", () => {
+    const chinning = exercisePresets.find((p) => p.name === "チンニング");
+    expect(chinning).toBeDefined();
+    expect(chinning!.aliases).toContain("懸垂");
+    expect(exercisePresets.some((p) => p.name === "懸垂")).toBe(false);
   });
 
   test("bodyweight presets are not timed/cardio exercises out of v1 scope", () => {

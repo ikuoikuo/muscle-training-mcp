@@ -237,4 +237,16 @@ describe("exercises API", () => {
     const body = (await res.json()) as any;
     expect(body.lastValue).toMatchObject({ weightKg: null, reps: 7 });
   });
+
+  // Regression test for the PR #3 review's local repro (issuecomment-5323528639):
+  // ?weight_kg=abc used to become NaN and silently return 200 with an empty result.
+  test("GET /history?weight_kg=abc returns 400 instead of a silent empty result", async () => {
+    const app = createExercisesApp();
+    const res = await app.request(
+      "https://ui.example.com/history?exercise=テストベンチ&weight_kg=abc",
+      { headers: { cookie } },
+      testEnv(),
+    );
+    expect(res.status).toBe(400);
+  });
 });
