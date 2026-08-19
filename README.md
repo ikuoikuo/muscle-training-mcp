@@ -30,6 +30,15 @@
 
 秘密情報（Google OAuth のクライアントシークレット等）は **リポジトリにコミットせず** `wrangler secret` で管理します。
 
+### テストの実行
+
+`npm test` を実行する前に一度 `npm run build:web` を実行してください（`wrangler.toml` の `assets.directory` が `./web/dist` を指しており、無いと vitest がテスト内容と無関係なエラーで起動前に落ちます）。`web/dist` が存在する限り再実行は不要です。
+
+```sh
+npm run build:web
+npm test
+```
+
 ## 公開前の最小対応（stage 5）
 
 ### レート制限

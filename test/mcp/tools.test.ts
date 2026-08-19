@@ -396,6 +396,19 @@ describe("MCP tools boundary", () => {
     expect(payload.weightKg).toBeNull();
   });
 
+  // The tool distinguishes "weight_kg omitted" from "weight_kg: null" by key presence on the
+  // zod-parsed args. If that ever regresses to `weight_kg ?? null`, editing only the reps would
+  // silently turn a 100kg set into a bodyweight one — so assert the weight survives.
+  test("update_set with weight_kg omitted leaves the weight unchanged", async () => {
+    const setId = await loggedSetId();
+    const { body } = await callTool(db, authInfoWith(userId, ["workouts:write"]), "update_set", {
+      set_id: setId,
+      reps: 8,
+    });
+    const payload = JSON.parse(body.result!.content[0].text);
+    expect(payload).toMatchObject({ status: "updated", reps: 8, weightKg: 100 });
+  });
+
   test("update_set rejects a call with no fields to change", async () => {
     const setId = await loggedSetId();
     const { body } = await callTool(db, authInfoWith(userId, ["workouts:write"]), "update_set", {
