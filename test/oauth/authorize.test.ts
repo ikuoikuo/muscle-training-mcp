@@ -66,6 +66,8 @@ function baseEnv(oauthProvider: OAuthHelpers): Env {
     OAUTH_STATE_SECRET: STATE_SECRET,
     SESSION_SECRET: "test-session-secret",
     RATE_LIMITER: env.RATE_LIMITER,
+    RATE_LIMITER_IP: env.RATE_LIMITER_IP,
+    RATE_LIMITER_REGISTER: env.RATE_LIMITER_REGISTER,
   };
 }
 

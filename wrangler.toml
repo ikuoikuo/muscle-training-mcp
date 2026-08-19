@@ -17,8 +17,12 @@ id = "bf2354143d5b4847955de3a0fe61f974"
 directory = "./web/dist"
 binding = "ASSETS"
 
-# Rate Limiting binding for /mcp (this wrangler version predates the
-# top-level [[ratelimits]] syntax, so it goes through unsafe.bindings).
+# Rate Limiting bindings (this wrangler version predates the top-level
+# [[ratelimits]] syntax, so they go through unsafe.bindings). The "period"
+# field only accepts 10 or 60 seconds -- there is no real hourly window -- so
+# stricter budgets below are approximated with a low limit on the 60s window.
+
+# User-level (falls back to IP pre-auth) budget shared by /mcp and /api/*.
 [[unsafe.bindings]]
 name = "RATE_LIMITER"
 type = "ratelimit"
@@ -26,6 +30,29 @@ namespace_id = "1001"
 
   [unsafe.bindings.simple]
   limit = 30
+  period = 60
+
+# Outer, coarse IP-level budget applied to every request (see src/index.ts).
+# Looser than RATE_LIMITER since it also covers SPA assets and OAuth routes.
+[[unsafe.bindings]]
+name = "RATE_LIMITER_IP"
+type = "ratelimit"
+namespace_id = "1002"
+
+  [unsafe.bindings.simple]
+  limit = 60
+  period = 60
+
+# IP-level budget for POST /oauth/register specifically: legitimate clients
+# call this once or twice in their lifetime, so this stays far tighter than
+# the other two.
+[[unsafe.bindings]]
+name = "RATE_LIMITER_REGISTER"
+type = "ratelimit"
+namespace_id = "1003"
+
+  [unsafe.bindings.simple]
+  limit = 2
   period = 60
 
 [vars]
