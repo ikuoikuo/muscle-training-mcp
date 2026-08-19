@@ -19,6 +19,8 @@ export function testEnv(overrides: Partial<Env> = {}): Env {
     OAUTH_STATE_SECRET: "test-state-secret",
     SESSION_SECRET,
     RATE_LIMITER: env.RATE_LIMITER,
+    RATE_LIMITER_IP: env.RATE_LIMITER_IP,
+    RATE_LIMITER_REGISTER: env.RATE_LIMITER_REGISTER,
     ...overrides,
   };
 }
