@@ -103,6 +103,22 @@ export async function logSets(input: {
   return request<LogSetsResult>("/sets", { method: "POST", body: JSON.stringify(input) });
 }
 
+export type UpdateSetResult = { status: "updated" } | { status: "not_found" };
+
+// Presence of the `weightKg` key (not its value) tells the server whether to change the
+// weight: omit it to leave the set's weight untouched, pass `weightKg: null` to switch it
+// to a bodyweight set. Build `input` conditionally at call sites — never spread a value that
+// might be `undefined` in place of omitting the key.
+export async function updateSet(
+  id: number,
+  input: { weightKg?: number | null; reps?: number },
+): Promise<UpdateSetResult> {
+  const body: { weightKg?: number | null; reps?: number } = {};
+  if ("weightKg" in input) body.weightKg = input.weightKg;
+  if (input.reps !== undefined) body.reps = input.reps;
+  return request<UpdateSetResult>(`/sets/${id}`, { method: "PATCH", body: JSON.stringify(body) });
+}
+
 export async function deleteSet(id: number): Promise<{ status: "deleted" | "not_found" }> {
   const res = await fetch(`/api/sets/${id}`, { method: "DELETE" });
   if (res.status === 204) return { status: "deleted" };

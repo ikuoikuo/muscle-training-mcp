@@ -402,15 +402,54 @@ button {
   text-align: left;
 }
 
+.history-group {
+  margin-bottom: var(--sp-2);
+}
+
+.history-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
 .history-row .ex-name {
   font-size: 15px;
   font-weight: 700;
+}
+
+.history-row .chev {
+  color: var(--text-3);
+  font-size: 15px;
 }
 
 .history-row .sets {
   font-size: 13px;
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
+}
+
+.history-panel {
+  background: var(--surface);
+  border-radius: 0 0 var(--radius-m) var(--radius-m);
+  margin-top: -8px;
+  padding: 0 var(--sp-3) var(--sp-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.history-panel .set-row {
+  background: #fff;
+}
+
+.history-link {
+  align-self: center;
+  border: none;
+  background: none;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+  padding: var(--sp-1) 0;
 }
 
 .weight-row {
@@ -496,6 +535,13 @@ button {
   font-size: 16px;
   font-weight: 700;
   text-align: center;
+}
+
+.sheet-subtitle {
+  font-size: 13px;
+  color: var(--text-2);
+  text-align: center;
+  margin-top: -8px;
 }
 
 .sheet-search {
