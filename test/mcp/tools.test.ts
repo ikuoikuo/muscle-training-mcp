@@ -417,17 +417,17 @@ describe("MCP tools boundary", () => {
     expect(payload.weightKg).toBeNull();
   });
 
-  // Regression test for PR #13 (unmerged at the time this was written): weight_kg omitted must
-  // leave the existing weight unchanged, not be coerced to null/0, when updating via the MCP tool.
+  // The tool distinguishes "weight_kg omitted" from "weight_kg: null" by key presence on the
+  // zod-parsed args. If that ever regresses to `weight_kg ?? null`, editing only the reps would
+  // silently turn a 100kg set into a bodyweight one — so assert the weight survives.
   test("update_set with weight_kg omitted leaves the weight unchanged", async () => {
     const setId = await loggedSetId();
     const { body } = await callTool(db, authInfoWith(userId, ["workouts:write"]), "update_set", {
       set_id: setId,
-      reps: 6,
+      reps: 8,
     });
     const payload = JSON.parse(body.result!.content[0].text);
-    expect(payload.status).toBe("updated");
-    expect(payload.weightKg).toBe(100);
+    expect(payload).toMatchObject({ status: "updated", reps: 8, weightKg: 100 });
   });
 
   test("update_set targets a set via target_exercise, defaulting to the latest day and last set", async () => {

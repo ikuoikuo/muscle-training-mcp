@@ -10,6 +10,8 @@ export type Env = {
   OAUTH_STATE_SECRET: string;
   SESSION_SECRET: string;
   RATE_LIMITER: RateLimit;
+  RATE_LIMITER_IP: RateLimit;
+  RATE_LIMITER_REGISTER: RateLimit;
 };
 
 export const SUPPORTED_SCOPES = ["workouts:read", "workouts:write"] as const;

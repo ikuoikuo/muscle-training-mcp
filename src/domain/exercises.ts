@@ -177,18 +177,31 @@ export async function deleteUserExercise(
       .from(workoutSets)
       .where(eq(workoutSets.exerciseId, exercise.id));
     if (count > 0) return { status: "has_sets", exercise, setsCount: count };
+
+    await db
+      .delete(exercises)
+      .where(and(eq(exercises.id, exercise.id), eq(exercises.userId, input.userId)));
+
+    return { status: "deleted", exercise, deletedSets: 0 };
   }
 
-  const deletedSetRows = input.force
-    ? await db
-        .delete(workoutSets)
-        .where(eq(workoutSets.exerciseId, exercise.id))
-        .returning({ id: workoutSets.id })
-    : [];
-
-  await db
-    .delete(exercises)
-    .where(and(eq(exercises.id, exercise.id), eq(exercises.userId, input.userId)));
+  // Both deletes run as one D1 batch so a mid-way failure can't leave sets deleted with the
+  // exercise still present (D1 has no db.transaction(), batch is its atomic primitive).
+  //
+  // The sets delete is scoped by exercise only, deliberately: D1 enforces the workout_sets ->
+  // exercises foreign key, so any row left pointing at this exercise makes the exercises delete
+  // below fail. Adding `userId` here would trade an impossible state (only presets and your own
+  // exercises are ever visible to logSets()/updateSet(), so nobody else can have sets on it) for
+  // a raw FOREIGN KEY error in that same state.
+  const [deletedSetRows] = await db.batch([
+    db
+      .delete(workoutSets)
+      .where(eq(workoutSets.exerciseId, exercise.id))
+      .returning({ id: workoutSets.id }),
+    db
+      .delete(exercises)
+      .where(and(eq(exercises.id, exercise.id), eq(exercises.userId, input.userId))),
+  ]);
 
   return { status: "deleted", exercise, deletedSets: deletedSetRows.length };
 }

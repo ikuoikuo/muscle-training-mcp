@@ -36,7 +36,7 @@ const apiHandler = {
 
 const defaultHandler = createWebApp();
 
-export default new OAuthProvider<Env>({
+const oauthProvider = new OAuthProvider<Env>({
   apiRoute: "/mcp",
   apiHandler,
   defaultHandler,
@@ -52,3 +52,24 @@ export default new OAuthProvider<Env>({
     resource_name: "筋トレ管理MCP",
   },
 });
+
+// OAuthProvider 401s unauthenticated/invalid-token requests to /mcp itself,
+// without ever reaching apiHandler -- so enforceRateLimit inside apiHandler
+// never sees them and they go uncounted. Wrap the whole provider in an IP-
+// keyed outer limiter that runs before OAuthProvider does anything, so it
+// also covers /.well-known/*, /oauth/token, /oauth/register, /authorize,
+// /callback, and the SPA. This is on top of (not instead of) the user-keyed
+// limiter inside apiHandler, hence the separate RATE_LIMITER_IP budget.
+export default {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext) {
+    if (request.method === "POST" && new URL(request.url).pathname === "/oauth/register") {
+      const limited = await enforceRateLimit(env.RATE_LIMITER_REGISTER, rateLimitKey(request));
+      if (limited) return limited;
+    }
+
+    const limited = await enforceRateLimit(env.RATE_LIMITER_IP, rateLimitKey(request));
+    if (limited) return limited;
+
+    return oauthProvider.fetch(request, env, ctx);
+  },
+};
