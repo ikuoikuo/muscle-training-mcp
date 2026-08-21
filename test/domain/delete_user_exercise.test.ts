@@ -129,24 +129,46 @@ describe("deleteUserExercise", () => {
     expect(remainingSets).toHaveLength(0);
   });
 
-  test("does not delete on a fuzzy (substring-only) name match", async () => {
-    await db.insert(exercises).values({
-      userId,
-      name: "テストジグザグプレス",
-      aliases: ["テストジグザグ"],
-      bodyPart: "chest",
-    });
+  test("deletes on a fuzzy (substring-only) name match, same as log_sets's resolution", async () => {
+    const [created] = await db
+      .insert(exercises)
+      .values({
+        userId,
+        name: "テストジグザグプレス",
+        aliases: ["テストジグザグ"],
+        bodyPart: "chest",
+      })
+      .returning();
 
-    // "ジグザグ" is only a substring match against "テストジグザグプレス" / "テストジグザグ" —
-    // the exact-only resolution used for deletion must not fall through to it, unlike the
-    // normal fuzzy resolveExercise used for logging (docs/design.md §7).
+    // "ジグザグ" is only a substring match against "テストジグザグプレス" / "テストジグザグ".
+    // Deletion now resolves the exercise the same way log_sets does (FUJ-684; previously this
+    // was refused — docs/design.md's revocation note on the change).
     const result = await deleteUserExercise(db, { userId, exercise: "ジグザグ" });
-    expect(result.status).toBe("not_found");
+    expect(result.status).toBe("deleted");
+
+    const remaining = await db.select().from(exercises).where(eq(exercises.id, created.id));
+    expect(remaining).toHaveLength(0);
+  });
+
+  test("does not delete when a fuzzy name match is ambiguous, and returns candidates", async () => {
+    await db.insert(exercises).values([
+      { userId, name: "テストミッドジグザグA", aliases: [], bodyPart: "chest" },
+      { userId, name: "テストミッドジグザグB", aliases: [], bodyPart: "chest" },
+    ]);
+
+    const result = await deleteUserExercise(db, { userId, exercise: "ミッドジグザグ" });
+    expect(result.status).toBe("ambiguous");
+    if (result.status === "ambiguous") {
+      expect(result.candidates.map((c) => c.name).sort()).toEqual([
+        "テストミッドジグザグA",
+        "テストミッドジグザグB",
+      ]);
+    }
 
     const remaining = await db
       .select()
       .from(exercises)
-      .where(eq(exercises.name, "テストジグザグプレス"));
+      .where(eq(exercises.name, "テストミッドジグザグA"));
     expect(remaining).toHaveLength(1);
   });
 

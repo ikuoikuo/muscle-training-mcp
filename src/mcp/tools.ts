@@ -64,18 +64,44 @@ export const deleteExerciseInputSchema = z
     message: "either exercise or exercise_id is required",
   });
 
-export const updateSetInputSchema = z.object({
-  set_id: z.number().int(),
-  // Omit to leave weight unchanged; pass null to switch to bodyweight (docs/design.md §5.1).
-  weight_kg: nullableWeightKgSchema,
-  reps: z.number().int().min(1).optional(),
-  performed_on: performedOnSchema,
-  exercise: exerciseNameSchema.optional(),
-});
+export const updateSetInputSchema = z
+  .object({
+    set_id: z.number().int().optional(),
+    // Fuzzy targeting used when set_id is omitted (docs/design.md §6). Named target_exercise,
+    // not exercise, because `exercise` below already means "change to this exercise".
+    target_exercise: exerciseNameSchema.optional(),
+    // Only meaningful when set_id is omitted: which set of that day to target. Defaults to the
+    // last set of the day.
+    set_index: z.number().int().min(1).optional(),
+    // Omit to leave weight unchanged; pass null to switch to bodyweight (docs/design.md §5.1).
+    weight_kg: nullableWeightKgSchema,
+    reps: z.number().int().min(1).optional(),
+    // Only applied as a new value when set_id is given. When targeting by target_exercise
+    // instead, this locates which day to target (defaults to the exercise's latest logged day)
+    // and cannot also be used to move the set to a different day in the same call.
+    performed_on: performedOnSchema,
+    exercise: exerciseNameSchema.optional(),
+  })
+  .refine((v) => v.set_id !== undefined || v.target_exercise !== undefined, {
+    message: "either set_id or target_exercise is required",
+  });
 
-export const deleteSetInputSchema = z.object({
-  set_id: z.number().int(),
-});
+export const deleteSetInputSchema = z
+  .object({
+    set_id: z.number().int().optional(),
+    // Fuzzy targeting used when set_id is omitted (docs/design.md §6): exercise is resolved via
+    // the normal 5-tier resolution. performed_on defaults to the exercise's latest logged day;
+    // set_index defaults to the last set of that day.
+    exercise: exerciseNameSchema.optional(),
+    performed_on: performedOnSchema,
+    set_index: z.number().int().min(1).optional(),
+    // "set" (default) deletes only the targeted set; "day" deletes every set logged for that
+    // exercise on that day. Ignored when set_id is given.
+    scope: z.enum(["set", "day"]).optional(),
+  })
+  .refine((v) => v.set_id !== undefined || v.exercise !== undefined, {
+    message: "either set_id or exercise is required",
+  });
 
 function textResult(payload: unknown): CallToolResult {
   return {
@@ -269,11 +295,13 @@ export function registerTools(server: McpServer, db: Db, authInfo: AuthInfo | un
     {
       title: "Delete exercise",
       description:
-        "Deletes a user-added exercise by exact name/alias or by id (from list_exercises). " +
-        "Preset exercises and other users' exercises cannot be deleted. By default refuses to " +
-        "delete an exercise that has logged sets — pass force: true to delete those sets too. " +
-        "Present the exact exercise (and, if it has sets, the record count) to the user for " +
-        "confirmation before calling this tool, especially with force: true.",
+        "Deletes a user-added exercise by name/alias (resolved the same way as log_sets — " +
+        "exact match, then prefix/substring fallback) or by id (from list_exercises). If the " +
+        "name matches more than one exercise, nothing is deleted and candidates are returned " +
+        "instead. Preset exercises and other users' exercises cannot be deleted. By default " +
+        "refuses to delete an exercise that has logged sets — pass force: true to delete those " +
+        "sets too. Present the exact exercise (and, if it has sets, the record count) to the " +
+        "user for confirmation before calling this tool, especially with force: true.",
       inputSchema: deleteExerciseInputSchema,
     },
     async (args) => {
@@ -324,10 +352,16 @@ export function registerTools(server: McpServer, db: Db, authInfo: AuthInfo | un
     {
       title: "Update a logged set",
       description:
-        "Edits a previously logged set (weight, reps, date, and/or exercise) by set_id (from a " +
-        "read tool's history entries). Omit a field to leave it unchanged; pass weight_kg: null " +
-        "explicitly to change the set to bodyweight. Present the intended change to the user for " +
-        "confirmation before calling this tool.",
+        "Edits a previously logged set (weight, reps, date, and/or exercise). Target it either " +
+        "by set_id (from a read tool's history entries) or by target_exercise (name/alias, " +
+        "resolved the same way as log_sets) with optional performed_on (default: that " +
+        "exercise's latest logged day) and set_index (default: the last set of that day). If " +
+        "target_exercise matches more than one exercise, nothing is changed and candidates are " +
+        "returned instead. Omit a field to leave it unchanged; pass weight_kg: null explicitly " +
+        "to change the set to bodyweight. `exercise` changes the set to a different exercise — " +
+        "it is separate from target_exercise, which only locates the set to edit. Present the " +
+        "resolved set and the intended change to the user for confirmation before calling this " +
+        "tool.",
       inputSchema: updateSetInputSchema,
     },
     async (args) => {
@@ -339,6 +373,8 @@ export function registerTools(server: McpServer, db: Db, authInfo: AuthInfo | un
       const input: UpdateSetInput = {
         userId,
         setId: args.set_id,
+        targetExercise: args.target_exercise,
+        setIndex: args.set_index,
         reps: args.reps,
         performedOn: args.performed_on,
         exercise: args.exercise,
@@ -352,7 +388,7 @@ export function registerTools(server: McpServer, db: Db, authInfo: AuthInfo | un
       const result = await updateSet(db, input);
 
       if (result.status === "not_found") {
-        return errorResult(`set not found: ${args.set_id}`);
+        return errorResult(`set not found: ${args.set_id ?? args.target_exercise}`);
       }
       if (result.status === "no_fields") {
         return errorResult(
@@ -370,6 +406,7 @@ export function registerTools(server: McpServer, db: Db, authInfo: AuthInfo | un
       }
       return textResult({
         status: "updated",
+        setId: result.setId,
         exerciseName: result.exerciseName,
         weightKg: result.weightKg,
         reps: result.reps,
@@ -384,9 +421,16 @@ export function registerTools(server: McpServer, db: Db, authInfo: AuthInfo | un
     {
       title: "Delete a logged set",
       description:
-        "Deletes a single logged set by set_id (from a read tool's history entries). Only the " +
-        "authenticated user's own sets can be deleted. Present the exact set (exercise, weight, " +
-        "reps, date) to the user for confirmation before calling this tool.",
+        "Deletes a logged set. Target it either by set_id (from a read tool's history entries) " +
+        "or by exercise (name/alias, resolved the same way as log_sets) with optional " +
+        "performed_on (default: that exercise's latest logged day) and set_index (default: the " +
+        "last set of that day). If exercise matches more than one exercise, nothing is deleted " +
+        "and candidates are returned instead. Only the authenticated user's own sets can be " +
+        "deleted. scope controls how much is deleted when targeting by exercise: \"set\" " +
+        "(default) deletes only the targeted set; \"day\" deletes every set logged for that " +
+        "exercise on that day. When it's unclear whether the user wants one set or the whole " +
+        "day deleted, ask them (and confirm exactly what will be deleted, including the day's " +
+        "full set list for scope: \"day\") before calling this tool.",
       inputSchema: deleteSetInputSchema,
     },
     async (args) => {
@@ -395,16 +439,42 @@ export function registerTools(server: McpServer, db: Db, authInfo: AuthInfo | un
       const userId = requireUserId(authInfo);
       if (typeof userId !== "number") return userId;
 
-      const result = await deleteSet(db, { userId, setId: args.set_id });
+      const result = await deleteSet(db, {
+        userId,
+        setId: args.set_id,
+        exercise: args.exercise,
+        performedOn: args.performed_on,
+        setIndex: args.set_index,
+        scope: args.scope,
+      });
       if (result.status === "not_found") {
-        return errorResult(`set not found: ${args.set_id}`);
+        return errorResult(`set not found: ${args.set_id ?? args.exercise}`);
+      }
+      if (result.status === "ambiguous") {
+        return textResult({
+          status: "ambiguous",
+          candidates: result.candidates.map((c) => c.name),
+        });
+      }
+      if (result.scope === "day") {
+        return textResult({
+          status: "deleted",
+          scope: "day",
+          exerciseName: result.exerciseName,
+          performedOn: result.performedOn,
+          deletedCount: result.deletedCount,
+          sets: result.sets,
+        });
       }
       return textResult({
         status: "deleted",
+        scope: "set",
+        setId: result.setId,
         exerciseName: result.exerciseName,
         weightKg: result.weightKg,
         reps: result.reps,
         performedOn: result.performedOn,
+        setIndex: result.setIndex,
       });
     },
   );

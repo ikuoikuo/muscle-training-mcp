@@ -68,17 +68,6 @@ export async function resolveExercise(
   ]);
 }
 
-// Exact-match-only resolution (name / alias / normalized full match — no prefix or substring
-// tiers). Used for destructive operations where a fuzzy hit like "ベンチ" silently matching
-// "ベンチプレス" would delete the wrong thing (docs/design.md §7 誤操作対策).
-export async function resolveExerciseExact(
-  db: Db,
-  input: { userId: number; query: string },
-): Promise<ResolveExerciseResult> {
-  const normalizedQuery = normalizeExerciseName(input.query);
-  return resolveExerciseByTiers(db, input, exactTierMatchers(input.query, normalizedQuery));
-}
-
 export async function listExercises(
   db: Db,
   { userId, query }: { userId: number; query?: string },
@@ -166,7 +155,7 @@ export async function deleteUserExercise(
     exercise = rows[0];
     if (!exercise) return { status: "not_found" };
   } else if (input.exercise !== undefined) {
-    const resolution = await resolveExerciseExact(db, {
+    const resolution = await resolveExercise(db, {
       userId: input.userId,
       query: input.exercise,
     });

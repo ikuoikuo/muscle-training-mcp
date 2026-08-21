@@ -252,42 +252,183 @@ export async function getRecentWorkouts(
   }));
 }
 
-export type DeleteSetInput = { userId: number; setId: number };
+// Latest performed_on for a (user, exercise) pair, or null if nothing is logged yet. Used as the
+// default "which day" when a set is targeted by exercise name instead of set_id (docs/design.md
+// §6, FUJ-684).
+async function latestPerformedOnFor(
+  db: Db,
+  userId: number,
+  exerciseId: number,
+): Promise<string | null> {
+  const [row] = await db
+    .select({ maxPerformedOn: sql<string | null>`max(${workoutSets.performedOn})` })
+    .from(workoutSets)
+    .where(and(eq(workoutSets.userId, userId), eq(workoutSets.exerciseId, exerciseId)));
+  return row?.maxPerformedOn ?? null;
+}
+
+// The one set within a (user, exercise, day) group to act on: the given set_index, or the last
+// set of the day when set_index is omitted (docs/design.md §6, FUJ-684).
+async function findSetInGroup(
+  db: Db,
+  userId: number,
+  exerciseId: number,
+  performedOn: string,
+  setIndex: number | undefined,
+) {
+  const conditions = [
+    eq(workoutSets.userId, userId),
+    eq(workoutSets.exerciseId, exerciseId),
+    eq(workoutSets.performedOn, performedOn),
+  ];
+  if (setIndex !== undefined) {
+    const [row] = await db
+      .select()
+      .from(workoutSets)
+      .where(and(...conditions, eq(workoutSets.setIndex, setIndex)));
+    return row;
+  }
+  const [row] = await db
+    .select()
+    .from(workoutSets)
+    .where(and(...conditions))
+    .orderBy(desc(workoutSets.setIndex))
+    .limit(1);
+  return row;
+}
+
+export type DeleteSetInput = {
+  userId: number;
+  setId?: number;
+  // Fuzzy targeting, used only when setId is omitted (docs/design.md §6, FUJ-684): exercise is
+  // resolved via the normal 5-tier resolveExercise(). performedOn defaults to the exercise's
+  // latest logged day; setIndex defaults to the last set of that day.
+  exercise?: string;
+  performedOn?: string;
+  setIndex?: number;
+  // "set" (default) deletes the single targeted set; "day" deletes every set logged for that
+  // exercise on that day. Ignored when setId is given, since a set_id already pins one row.
+  scope?: "set" | "day";
+};
+
+type DeletedSetInfo = {
+  setId: number;
+  weightKg: number | null;
+  reps: number;
+  setIndex: number;
+};
+
 export type DeleteSetResult =
+  | ({
+      status: "deleted";
+      scope: "set";
+      exerciseName: string;
+      performedOn: string;
+    } & DeletedSetInfo)
   | {
       status: "deleted";
+      scope: "day";
       exerciseName: string;
-      weightKg: number | null;
-      reps: number;
       performedOn: string;
+      deletedCount: number;
+      sets: DeletedSetInfo[];
     }
-  | { status: "not_found" };
+  | { status: "not_found" }
+  | { status: "ambiguous"; candidates: ExerciseRecord[] };
 
 export async function deleteSet(
   db: Db,
   input: DeleteSetInput,
 ): Promise<DeleteSetResult> {
+  if (input.setId !== undefined) {
+    const [deleted] = await db
+      .delete(workoutSets)
+      .where(
+        and(eq(workoutSets.id, input.setId), eq(workoutSets.userId, input.userId)),
+      )
+      .returning();
+    if (!deleted) return { status: "not_found" };
+
+    const [exercise] = await getExercisesByIds(db, [deleted.exerciseId]);
+    return {
+      status: "deleted",
+      scope: "set",
+      setId: deleted.id,
+      exerciseName: exercise?.name ?? "",
+      weightKg: deleted.weightKg,
+      reps: deleted.reps,
+      performedOn: deleted.performedOn,
+      setIndex: deleted.setIndex,
+    };
+  }
+
+  if (input.exercise === undefined) return { status: "not_found" };
+
+  const resolution = await resolveExercise(db, { userId: input.userId, query: input.exercise });
+  if (resolution.status !== "resolved") return resolution;
+  const exercise = resolution.exercise;
+
+  const performedOn = input.performedOn ?? (await latestPerformedOnFor(db, input.userId, exercise.id));
+  if (performedOn === null) return { status: "not_found" };
+
+  if (input.scope === "day") {
+    const deletedRows = await db
+      .delete(workoutSets)
+      .where(
+        and(
+          eq(workoutSets.userId, input.userId),
+          eq(workoutSets.exerciseId, exercise.id),
+          eq(workoutSets.performedOn, performedOn),
+        ),
+      )
+      .returning();
+    if (deletedRows.length === 0) return { status: "not_found" };
+
+    return {
+      status: "deleted",
+      scope: "day",
+      exerciseName: exercise.name,
+      performedOn,
+      deletedCount: deletedRows.length,
+      sets: deletedRows
+        .slice()
+        .sort((a, b) => a.setIndex - b.setIndex)
+        .map((r) => ({ setId: r.id, weightKg: r.weightKg, reps: r.reps, setIndex: r.setIndex })),
+    };
+  }
+
+  const target = await findSetInGroup(db, input.userId, exercise.id, performedOn, input.setIndex);
+  if (!target) return { status: "not_found" };
+
   const [deleted] = await db
     .delete(workoutSets)
-    .where(
-      and(eq(workoutSets.id, input.setId), eq(workoutSets.userId, input.userId)),
-    )
+    .where(and(eq(workoutSets.id, target.id), eq(workoutSets.userId, input.userId)))
     .returning();
   if (!deleted) return { status: "not_found" };
 
-  const [exercise] = await getExercisesByIds(db, [deleted.exerciseId]);
   return {
     status: "deleted",
-    exerciseName: exercise?.name ?? "",
+    scope: "set",
+    setId: deleted.id,
+    exerciseName: exercise.name,
     weightKg: deleted.weightKg,
     reps: deleted.reps,
     performedOn: deleted.performedOn,
+    setIndex: deleted.setIndex,
   };
 }
 
 export type UpdateSetInput = {
   userId: number;
-  setId: number;
+  setId?: number;
+  // Fuzzy targeting, used only when setId is omitted (docs/design.md §6, FUJ-684): resolved via
+  // the normal 5-tier resolveExercise(). Named target_exercise (not exercise) at every boundary
+  // because `exercise` below already means "change to this exercise" — the two would otherwise
+  // collide on the same call. performedOn/setIndex are reused for locating in this path (default:
+  // latest logged day / last set of that day) and are NOT also applied as new values — there is
+  // no way to both locate by day and move to a different day without a setId in the same call.
+  targetExercise?: string;
+  setIndex?: number;
   // Presence of this key (not just its value) matters: omit it entirely to leave weight_kg
   // unchanged, pass weightKg: null to explicitly switch the set to bodyweight. Callers must
   // build this object conditionally (`"weightKg" in input` at the call site) rather than
@@ -301,6 +442,7 @@ export type UpdateSetInput = {
 export type UpdateSetResult =
   | {
       status: "updated";
+      setId: number;
       exerciseName: string;
       weightKg: number | null;
       reps: number;
@@ -316,21 +458,47 @@ export async function updateSet(
   db: Db,
   input: UpdateSetInput,
 ): Promise<UpdateSetResult> {
+  const usingTarget = input.setId === undefined;
   const hasWeightKg = "weightKg" in input;
-  if (
-    !hasWeightKg &&
-    input.reps === undefined &&
-    input.performedOn === undefined &&
-    input.exercise === undefined
-  ) {
-    return { status: "no_fields" };
-  }
+  const hasChangeFields =
+    hasWeightKg ||
+    input.reps !== undefined ||
+    input.exercise !== undefined ||
+    (!usingTarget && input.performedOn !== undefined);
+  if (!hasChangeFields) return { status: "no_fields" };
 
-  const [existing] = await db
-    .select()
-    .from(workoutSets)
-    .where(and(eq(workoutSets.id, input.setId), eq(workoutSets.userId, input.userId)));
-  if (!existing) return { status: "not_found" };
+  let existing;
+  if (!usingTarget) {
+    const [row] = await db
+      .select()
+      .from(workoutSets)
+      .where(and(eq(workoutSets.id, input.setId!), eq(workoutSets.userId, input.userId)));
+    if (!row) return { status: "not_found" };
+    existing = row;
+  } else {
+    if (input.targetExercise === undefined) return { status: "not_found" };
+    const targetResolution = await resolveExercise(db, {
+      userId: input.userId,
+      query: input.targetExercise,
+    });
+    if (targetResolution.status === "ambiguous") return targetResolution;
+    if (targetResolution.status === "not_found") return { status: "not_found" };
+    const targetExerciseId = targetResolution.exercise.id;
+
+    const performedOnForLocate =
+      input.performedOn ?? (await latestPerformedOnFor(db, input.userId, targetExerciseId));
+    if (performedOnForLocate === null) return { status: "not_found" };
+
+    const row = await findSetInGroup(
+      db,
+      input.userId,
+      targetExerciseId,
+      performedOnForLocate,
+      input.setIndex,
+    );
+    if (!row) return { status: "not_found" };
+    existing = row;
+  }
 
   let exerciseId = existing.exerciseId;
   if (input.exercise !== undefined) {
@@ -367,12 +535,13 @@ export async function updateSet(
   await db
     .update(workoutSets)
     .set({ exerciseId, performedOn, weightKg, reps, setIndex })
-    .where(and(eq(workoutSets.id, input.setId), eq(workoutSets.userId, input.userId)));
+    .where(and(eq(workoutSets.id, existing.id), eq(workoutSets.userId, input.userId)));
 
   const [exercise] = await getExercisesByIds(db, [exerciseId]);
 
   return {
     status: "updated",
+    setId: existing.id,
     exerciseName: exercise?.name ?? "",
     weightKg,
     reps,

@@ -297,23 +297,44 @@ describe("MCP tools boundary", () => {
     expect(payload.status).toBe("preset_not_deletable");
   });
 
-  test("delete_exercise does not delete on a fuzzy substring-only match", async () => {
+  test("delete_exercise deletes on a fuzzy substring-only match, same as log_sets's resolution", async () => {
     await callTool(db, authInfoWith(userId, ["workouts:write"]), "create_exercise", {
       name: "テストジグザグプレスMCP",
       body_part: "chest",
       aliases: ["テストジグザグMCP"],
     });
 
-    // "ジグザグMCP" is only a substring match, not an exact name/alias match — delete_exercise
-    // must not fall through to it the way log_sets's fuzzy resolution would.
+    // "ジグザグMCP" is only a substring match against the name/alias above. delete_exercise now
+    // resolves the same way log_sets does (FUJ-684) instead of requiring an exact match.
     const { body } = await callTool(
       db,
       authInfoWith(userId, ["workouts:write"]),
       "delete_exercise",
       { exercise: "ジグザグMCP" },
     );
-    expect(body.result?.isError).toBe(true);
-    expect(body.result?.content[0].text).toContain("not found");
+    const payload = JSON.parse(body.result!.content[0].text);
+    expect(payload.status).toBe("deleted");
+  });
+
+  test("delete_exercise returns candidates instead of deleting when a fuzzy match is ambiguous", async () => {
+    await callTool(db, authInfoWith(userId, ["workouts:write"]), "create_exercise", {
+      name: "テストミッドプレスAMCP",
+      body_part: "chest",
+    });
+    await callTool(db, authInfoWith(userId, ["workouts:write"]), "create_exercise", {
+      name: "テストミッドプレスBMCP",
+      body_part: "chest",
+    });
+
+    const { body } = await callTool(
+      db,
+      authInfoWith(userId, ["workouts:write"]),
+      "delete_exercise",
+      { exercise: "テストミッドプレス" },
+    );
+    const payload = JSON.parse(body.result!.content[0].text);
+    expect(payload.status).toBe("ambiguous");
+    expect(payload.candidates).toHaveLength(2);
   });
 
   test("delete_exercise refuses to delete an exercise with logged sets unless force:true", async () => {
@@ -409,6 +430,65 @@ describe("MCP tools boundary", () => {
     expect(payload).toMatchObject({ status: "updated", reps: 8, weightKg: 100 });
   });
 
+  test("update_set targets a set via target_exercise, defaulting to the latest day and last set", async () => {
+    await loggedSetId(); // 2026-08-10
+    await callTool(db, authInfoWith(userId, ["workouts:write"]), "log_sets", {
+      exercise: "ベンチ",
+      weight_kg: 110,
+      reps: 4,
+      performed_on: "2026-08-17",
+    });
+
+    const { body } = await callTool(db, authInfoWith(userId, ["workouts:write"]), "update_set", {
+      target_exercise: "ベンチ",
+      reps: 9,
+    });
+    const payload = JSON.parse(body.result!.content[0].text);
+    expect(payload).toMatchObject({
+      status: "updated",
+      performedOn: "2026-08-17",
+      weightKg: 110,
+      reps: 9,
+    });
+  });
+
+  test("update_set with target_exercise + performed_on + set_index targets exactly that set", async () => {
+    await callTool(db, authInfoWith(userId, ["workouts:write"]), "log_sets", {
+      exercise: "ベンチ",
+      weight_kg: 100,
+      reps: 5,
+      sets: 3,
+      performed_on: "2026-08-10",
+    });
+
+    const { body } = await callTool(db, authInfoWith(userId, ["workouts:write"]), "update_set", {
+      target_exercise: "ベンチ",
+      performed_on: "2026-08-10",
+      set_index: 1,
+      reps: 9,
+    });
+    const payload = JSON.parse(body.result!.content[0].text);
+    expect(payload).toMatchObject({ status: "updated", setIndex: 1, reps: 9 });
+  });
+
+  test("update_set with an ambiguous target_exercise changes nothing and returns candidates", async () => {
+    await callTool(db, authInfoWith(userId, ["workouts:write"]), "create_exercise", {
+      name: "テストミッドプレスAMCP",
+      body_part: "chest",
+    });
+    await callTool(db, authInfoWith(userId, ["workouts:write"]), "create_exercise", {
+      name: "テストミッドプレスBMCP",
+      body_part: "chest",
+    });
+
+    const { body } = await callTool(db, authInfoWith(userId, ["workouts:write"]), "update_set", {
+      target_exercise: "テストミッドプレス",
+      reps: 9,
+    });
+    const payload = JSON.parse(body.result!.content[0].text);
+    expect(payload.status).toBe("ambiguous");
+  });
+
   test("update_set rejects a call with no fields to change", async () => {
     const setId = await loggedSetId();
     const { body } = await callTool(db, authInfoWith(userId, ["workouts:write"]), "update_set", {
@@ -494,5 +574,116 @@ describe("MCP tools boundary", () => {
     });
     expect(body.result?.isError).toBe(true);
     expect(body.result?.content[0].text).toContain("not found");
+  });
+
+  test("delete_set targets a set via exercise, defaulting to the latest day and last set", async () => {
+    await loggedSetId(); // 2026-08-10
+    await callTool(db, authInfoWith(userId, ["workouts:write"]), "log_sets", {
+      exercise: "ベンチ",
+      weight_kg: 110,
+      reps: 4,
+      performed_on: "2026-08-17",
+    });
+
+    const { body } = await callTool(db, authInfoWith(userId, ["workouts:write"]), "delete_set", {
+      exercise: "ベンチ",
+    });
+    const payload = JSON.parse(body.result!.content[0].text);
+    expect(payload).toMatchObject({
+      status: "deleted",
+      scope: "set",
+      performedOn: "2026-08-17",
+      weightKg: 110,
+    });
+  });
+
+  test("delete_set with exercise + performed_on + set_index targets exactly that set", async () => {
+    await callTool(db, authInfoWith(userId, ["workouts:write"]), "log_sets", {
+      exercise: "ベンチ",
+      weight_kg: 100,
+      reps: 5,
+      sets: 3,
+      performed_on: "2026-08-10",
+    });
+
+    const { body } = await callTool(db, authInfoWith(userId, ["workouts:write"]), "delete_set", {
+      exercise: "ベンチ",
+      performed_on: "2026-08-10",
+      set_index: 1,
+    });
+    const payload = JSON.parse(body.result!.content[0].text);
+    expect(payload).toMatchObject({ status: "deleted", scope: "set", setIndex: 1 });
+  });
+
+  test("delete_set with scope: day deletes every set for that exercise on that day", async () => {
+    await callTool(db, authInfoWith(userId, ["workouts:write"]), "log_sets", {
+      exercise: "ベンチ",
+      weight_kg: 100,
+      reps: 5,
+      sets: 3,
+      performed_on: "2026-08-10",
+    });
+    await callTool(db, authInfoWith(userId, ["workouts:write"]), "log_sets", {
+      exercise: "ベンチ",
+      weight_kg: 110,
+      reps: 4,
+      performed_on: "2026-08-11",
+    });
+
+    const { body } = await callTool(db, authInfoWith(userId, ["workouts:write"]), "delete_set", {
+      exercise: "ベンチ",
+      performed_on: "2026-08-10",
+      scope: "day",
+    });
+    const payload = JSON.parse(body.result!.content[0].text);
+    expect(payload.status).toBe("deleted");
+    expect(payload.scope).toBe("day");
+    expect(payload.deletedCount).toBe(3);
+    expect(payload.sets).toHaveLength(3);
+
+    const remainingHistory = await callTool(
+      db,
+      authInfoWith(userId, ["workouts:read"]),
+      "get_exercise_history",
+      { exercise: "ベンチ" },
+    );
+    const remainingPayload = JSON.parse(remainingHistory.body.result!.content[0].text);
+    expect(remainingPayload.entries).toHaveLength(1);
+    expect(remainingPayload.entries[0].performedOn).toBe("2026-08-11");
+  });
+
+  test("delete_set cannot target another user's set via fuzzy exercise", async () => {
+    const [otherUser] = await db
+      .insert(users)
+      .values({ email: `other-${Math.random()}@example.com` })
+      .returning();
+    await callTool(db, authInfoWith(otherUser.id, ["workouts:write"]), "log_sets", {
+      exercise: "ベンチ",
+      weight_kg: 100,
+      reps: 5,
+    });
+
+    const { body } = await callTool(db, authInfoWith(userId, ["workouts:write"]), "delete_set", {
+      exercise: "ベンチ",
+    });
+    expect(body.result?.isError).toBe(true);
+    expect(body.result?.content[0].text).toContain("not found");
+  });
+
+  test("delete_set with an ambiguous exercise deletes nothing and returns candidates", async () => {
+    await callTool(db, authInfoWith(userId, ["workouts:write"]), "create_exercise", {
+      name: "テストミッドプレスAMCP",
+      body_part: "chest",
+    });
+    await callTool(db, authInfoWith(userId, ["workouts:write"]), "create_exercise", {
+      name: "テストミッドプレスBMCP",
+      body_part: "chest",
+    });
+
+    const { body } = await callTool(db, authInfoWith(userId, ["workouts:write"]), "delete_set", {
+      exercise: "テストミッドプレス",
+    });
+    const payload = JSON.parse(body.result!.content[0].text);
+    expect(payload.status).toBe("ambiguous");
   });
 });
