@@ -5,6 +5,7 @@ import { testEnv } from "../helpers/env";
 import { sessionCookieFor } from "../helpers/session";
 import { exercises, users } from "../../src/db/schema";
 import { logSets } from "../../src/domain/workouts";
+import { todayInJst } from "../../src/domain/date";
 import type { Db } from "../../src/db/client";
 
 // Fixture name below is deliberately made up (テスト〜) so it never collides
@@ -38,13 +39,17 @@ describe("workouts API", () => {
   });
 
   test("GET /recent groups sets by day and attaches exercise names", async () => {
+    // The /recent route reads the real clock, so this fixture must be anchored to
+    // today rather than an absolute date - a hard-coded day silently falls out of
+    // the rolling ?days window as the calendar advances (FUJ-691).
+    const today = todayInJst(new Date());
     await logSets(db, {
       userId: user.id,
       exercise: "テストベンチ",
       weightKg: 100,
       reps: 5,
       sets: 2,
-      now: new Date("2026-08-15T03:00:00Z"),
+      performedOn: today,
     });
 
     const app = createWorkoutsApp();
@@ -56,7 +61,7 @@ describe("workouts API", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as any;
     expect(body.days).toHaveLength(1);
-    expect(body.days[0].performedOn).toBe("2026-08-15");
+    expect(body.days[0].performedOn).toBe(today);
     expect(body.days[0].entries).toHaveLength(2);
     expect(body.days[0].entries[0]).toMatchObject({ exerciseName: "テストベンチプレス" });
   });
