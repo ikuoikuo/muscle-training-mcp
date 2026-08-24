@@ -36,8 +36,6 @@ describe("workouts API", () => {
     const app = createWorkoutsApp();
     const res = await app.request("https://ui.example.com/recent", {}, testEnv());
     expect(res.status).toBe(401);
-    // FUJ-691 CI red/green demo: temporary intentional failure, reverted immediately after.
-    expect(true).toBe(false);
   });
 
   test("GET /recent groups sets by day and attaches exercise names", async () => {
