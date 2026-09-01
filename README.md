@@ -95,7 +95,9 @@ npx wrangler deploy
 | Secret | 必須 | 中身 |
 |---|---|---|
 | `CLOUDFLARE_API_TOKEN` | 必須 | Cloudflare の API トークン。権限は **Workers Scripts: Edit** / **D1: Edit** / **Workers KV Storage: Edit** / **Account Settings: Read** |
-| `CLOUDFLARE_ACCOUNT_ID` | 任意 | トークンが複数アカウントに紐づく場合のみ。1アカウントなら wrangler が自動で解決するので不要 |
+| `CLOUDFLARE_ACCOUNT_ID` | 必須 | 対象アカウントの ID（Cloudflare ダッシュボードの URL に入っている32桁の16進値） |
+
+`CLOUDFLARE_ACCOUNT_ID` はアカウントが1つでも省略できません。未設定だと wrangler が `/memberships` を叩いてアカウントを自動解決しようとしますが、このエンドポイントはユーザー単位の認証（グローバル API キー）専用で、スコープ付き API トークンでは必ず `Authentication failed (code: 9106)` になります。
 
 `wrangler secret` で入れているアプリ側の秘密情報（`GOOGLE_CLIENT_SECRET` 等）は Worker に保存済みで、デプロイでは上書きされないため CI に渡す必要はありません。
 
