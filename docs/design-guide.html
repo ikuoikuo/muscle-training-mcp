@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>筋トレ管理MCP デザインガイド</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --surface: #f4f5f7;
+    --surface-2: #ecedef;
+    --border: #e2e4e8;
+    --text-1: #1a1d21;
+    --text-2: #6b7280;
+    --text-3: #9ca3af;
+    --primary: #0891b2;
+    --primary-active: #0e7490;
+    --primary-bg: #e5f6fa;
+    --primary-text: #0e7490;
+    --best: #16a34a;
+    --best-bg: #eaf7ee;
+    --danger: #dc2626;
+    --radius-s: 8px;
+    --radius-m: 14px;
+    --radius-l: 22px;
+    --sp-1: 4px;
+    --sp-2: 8px;
+    --sp-3: 12px;
+    --sp-4: 16px;
+    --sp-5: 24px;
+    --sp-6: 32px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #fafafa;
+    color: var(--text-1);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+  }
+  .page {
+    max-width: 880px;
+    margin: 0 auto;
+    padding: var(--sp-6) var(--sp-4) 80px;
+  }
+  h1 { font-size: 24px; font-weight: 800; margin: 0 0 4px; }
+  .lead { color: var(--text-2); font-size: 13px; margin: 0 0 var(--sp-6); }
+  section { margin-bottom: var(--sp-6); }
+  h2 {
+    font-size: 15px;
+    font-weight: 700;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: var(--sp-2);
+    margin: 0 0 var(--sp-4);
+  }
+  .principles { display: flex; flex-direction: column; gap: var(--sp-2); padding: 0; margin: 0; list-style: none; }
+  .principles li {
+    background: var(--surface);
+    border-radius: var(--radius-m);
+    padding: var(--sp-3) var(--sp-4);
+    font-size: 13px;
+  }
+  .principles b { color: var(--primary-text); margin-right: 6px; }
+
+  .swatch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-3); }
+  .swatch { border-radius: var(--radius-m); overflow: hidden; border: 1px solid var(--border); }
+  .swatch .fill { height: 56px; }
+  .swatch .label { padding: var(--sp-2) var(--sp-3); background: #fff; }
+  .swatch .name { font-size: 12px; font-weight: 700; display: block; }
+  .swatch .hex { font-size: 11px; color: var(--text-2); font-family: ui-monospace, monospace; }
+
+  .radius-row, .spacing-row { display: flex; align-items: flex-end; gap: var(--sp-4); flex-wrap: wrap; }
+  .radius-box {
+    width: 72px; height: 72px; background: var(--primary-bg); border: 1px solid var(--primary);
+    display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--primary-active); font-weight: 700;
+  }
+  .spacing-box { background: var(--primary); display: flex; align-items: center; }
+  .spacing-label { font-size: 11px; color: var(--text-2); margin-top: 4px; text-align: center; }
+  .spacing-col { display: flex; flex-direction: column; align-items: center; }
+
+  .type-row { display: flex; align-items: baseline; gap: var(--sp-4); border-bottom: 1px dashed var(--border); padding: var(--sp-3) 0; }
+  .type-row .sample { flex: 1; }
+  .type-row .meta { font-size: 11px; color: var(--text-3); font-family: ui-monospace, monospace; white-space: nowrap; }
+
+  .demo-row { display: flex; gap: var(--sp-3); flex-wrap: wrap; align-items: center; }
+
+  .btn-primary {
+    background: var(--primary); color: #fff; border: none; border-radius: var(--radius-m);
+    height: 56px; padding: 0 var(--sp-5); font-size: 17px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .btn-secondary {
+    background: var(--primary-bg); color: var(--primary-text); border: none; border-radius: var(--radius-m);
+    height: 48px; padding: 0 var(--sp-4); font-size: 15px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .btn-plain {
+    background: var(--surface); color: var(--text-1); border: none; border-radius: var(--radius-m);
+    height: 48px; padding: 0 var(--sp-4); font-size: 15px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .btn-danger {
+    background: var(--danger); color: #fff; border: none; border-radius: var(--radius-m);
+    height: 48px; padding: 0 var(--sp-4); font-size: 15px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+
+  .mock-phone { max-width: 320px; background: #fff; border: 1px solid var(--border); border-radius: var(--radius-l); padding: var(--sp-4); }
+
+  .set-row {
+    display: flex; align-items: center; gap: var(--sp-2); background: var(--surface);
+    border-radius: var(--radius-s); padding: 10px 12px; font-size: 14px; margin-bottom: 6px;
+  }
+  .set-row .idx {
+    width: 22px; height: 22px; border-radius: 50%; background: #fff; display: flex; align-items: center;
+    justify-content: center; font-size: 11px; font-weight: 700; color: var(--text-2);
+  }
+  .set-row .vals { font-weight: 700; flex: 1; font-variant-numeric: tabular-nums; }
+  .set-row .trash { color: var(--text-3); font-size: 16px; }
+
+  .weight-row {
+    display: flex; align-items: center; justify-content: space-between; padding: var(--sp-3) var(--sp-4);
+    border-radius: var(--radius-m); background: var(--surface); margin-bottom: 8px;
+  }
+  .weight-row.best { background: var(--best-bg); border: 1px solid #bfe6c9; }
+  .weight-row .w { font-size: 20px; font-weight: 800; }
+  .weight-row .reps { font-size: 16px; font-weight: 700; color: var(--best); text-align: right; display: block; }
+  .weight-row .date { font-size: 11px; color: var(--text-3); text-align: right; display: block; }
+
+  .sheet-mock {
+    max-width: 320px; background: #fff; border: 1px solid var(--border);
+    border-radius: var(--radius-l) var(--radius-l) 0 0; padding: var(--sp-4); box-shadow: 0 -4px 20px rgba(0,0,0,.06);
+  }
+  .sheet-title { font-size: 16px; font-weight: 700; text-align: center; margin-bottom: var(--sp-3); }
+
+  .confirm-mock {
+    max-width: 280px; background: #fff; border: 1px solid var(--border); border-radius: var(--radius-l);
+    padding: var(--sp-5); text-align: center;
+  }
+  .confirm-mock .msg { font-size: 15px; font-weight: 600; margin-bottom: var(--sp-4); }
+  .confirm-actions { display: flex; gap: var(--sp-2); }
+  .confirm-actions button { flex: 1; }
+
+  .icon-row { display: flex; gap: var(--sp-4); font-size: 20px; align-items: center; flex-wrap: wrap; }
+  .icon-row span { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: var(--text-2); }
+
+  .rule-head { font-size: 13px; font-weight: 700; margin: var(--sp-5) 0 var(--sp-2); }
+  .rule-note { font-size: 12px; color: var(--text-2); margin: 0 0 var(--sp-3); line-height: 1.6; }
+  .contrast-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--sp-3); }
+  .contrast-card { border: 1px solid var(--border); border-radius: var(--radius-m); overflow: hidden; background: #fff; }
+  .contrast-card .ct-demo {
+    height: 52px; display: flex; align-items: center; justify-content: center;
+    font-size: 15px; font-weight: 700;
+  }
+  .contrast-card .ct-body { padding: var(--sp-3); display: flex; flex-direction: column; gap: 4px; }
+  .contrast-card .ct-body b { font-size: 12px; }
+  .contrast-card .ct-body span { font-size: 11px; color: var(--text-2); line-height: 1.6; }
+  .contrast-card.ok .ct-body b::before { content: "OK  "; color: var(--best); }
+  .contrast-card.ng { border-color: #f3c9c9; }
+  .contrast-card.ng .ct-body b::before { content: "NG  "; color: var(--danger); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  th { color: var(--text-2); font-weight: 600; font-size: 12px; }
+  code { font-family: ui-monospace, monospace; background: var(--surface); padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>筋トレ管理MCP デザインガイド</h1>
+  <p class="lead">
+    値の正は <code>web/src/styles.css</code>。このページは Markdown 版
+    (<code>docs/design-guide.md</code>) と同じ内容を、実際の色・角丸・タイポで確認できる形にしたもの。
+  </p>
+
+  <section>
+    <h2>原則</h2>
+    <ul class="principles">
+      <li><b>01</b>スマホファースト・片手操作。タップ領域は最低44px相当（<code>.stepper button</code> 48px / <code>.btn-primary</code> 56px）</li>
+      <li><b>02</b>アイコンは絵文字・Unicode記号のみ。アイコンフォント／SVGライブラリは追加しない</li>
+      <li><b>03</b>新しい画面・コンポーネントは、まず既存クラスで組めるか確認する。似た見た目のクラスを増やさない</li>
+    </ul>
+    <div class="icon-row">
+      <span>🗑<br>削除</span>
+      <span>☰<br>履歴タブ</span>
+      <span>✚<br>記録タブ</span>
+      <span>⌃ ⌄<br>展開/収納</span>
+      <span>▾<br>選択</span>
+      <span>→<br>遷移リンク</span>
+    </div>
+  </section>
+
+  <section>
+    <h2>色</h2>
+    <div class="swatch-grid">
+      <div class="swatch"><div class="fill" style="background:var(--bg);border-bottom:1px solid var(--border)"></div><div class="label"><span class="name">--bg</span><span class="hex">#ffffff（背景）</span></div></div>
+      <div class="swatch"><div class="fill" style="background:var(--surface)"></div><div class="label"><span class="name">--surface</span><span class="hex">#f4f5f7（カード/フィールド）</span></div></div>
+      <div class="swatch"><div class="fill" style="background:var(--surface-2)"></div><div class="label"><span class="name">--surface-2</span><span class="hex">#ecedef</span></div></div>
+      <div class="swatch"><div class="fill" style="background:var(--border)"></div><div class="label"><span class="name">--border</span><span class="hex">#e2e4e8</span></div></div>
+      <div class="swatch"><div class="fill" style="background:var(--text-1)"></div><div class="label"><span class="name">--text-1</span><span class="hex">#1a1d21（本文）</span></div></div>
+      <div class="swatch"><div class="fill" style="background:var(--text-2)"></div><div class="label"><span class="name">--text-2</span><span class="hex">#6b7280（補足）</span></div></div>
+      <div class="swatch"><div class="fill" style="background:var(--text-3)"></div><div class="label"><span class="name">--text-3</span><span class="hex">#9ca3af（薄い補足）</span></div></div>
+      <div class="swatch"><div class="fill" style="background:var(--primary)"></div><div class="label"><span class="name">--primary</span><span class="hex">#0891b2（アクセント・面塗り）</span></div></div>
+      <div class="swatch"><div class="fill" style="background:var(--primary-active)"></div><div class="label"><span class="name">--primary-active</span><span class="hex">#0e7490（押下時）</span></div></div>
+      <div class="swatch"><div class="fill" style="background:var(--primary-bg)"></div><div class="label"><span class="name">--primary-bg</span><span class="hex">#e5f6fa（淡色背景）</span></div></div>
+      <div class="swatch"><div class="fill" style="background:var(--primary-text)"></div><div class="label"><span class="name">--primary-text</span><span class="hex">#0e7490（明るい地の文字）</span></div></div>
+      <div class="swatch"><div class="fill" style="background:var(--best)"></div><div class="label"><span class="name">--best</span><span class="hex">#16a34a（自己ベスト）</span></div></div>
+      <div class="swatch"><div class="fill" style="background:var(--best-bg)"></div><div class="label"><span class="name">--best-bg</span><span class="hex">#eaf7ee</span></div></div>
+      <div class="swatch"><div class="fill" style="background:var(--danger)"></div><div class="label"><span class="name">--danger</span><span class="hex">#dc2626（破壊的操作）</span></div></div>
+    </div>
+
+    <h3 class="rule-head">アクセント（シアン）の使い分け</h3>
+    <p class="rule-note">
+      アクセントは<b>シアン</b>（FUJ-749 で確定）。面を塗るのか、明るい地の上に文字を置くのかで変数を分ける。
+    </p>
+    <div class="contrast-grid">
+      <div class="contrast-card ok">
+        <div class="ct-demo" style="background:var(--primary);color:#fff">記録する</div>
+        <div class="ct-body">
+          <b>面を塗る → <code>--primary</code></b>
+          <span><code>.btn-primary</code> の背景、アクティブタブの <code>.dot</code> 地。文字は白</span>
+        </div>
+      </div>
+      <div class="contrast-card ok">
+        <div class="ct-demo" style="background:var(--primary-bg);color:var(--primary-text)">＋セット追加</div>
+        <div class="ct-body">
+          <b>明るい地の文字 → <code>--primary-text</code></b>
+          <span><code>.btn-secondary</code> のラベル、アクティブタブの文字、「今日」バッジ、ステッパーの −/+、<code>.history-link</code>。白地 5.4:1 / <code>--primary-bg</code> 上 4.8:1</span>
+        </div>
+      </div>
+      <div class="contrast-card ng">
+        <div class="ct-demo" style="background:var(--primary-bg);color:var(--primary)">＋セット追加</div>
+        <div class="ct-body">
+          <b>やらない: 明るい地に <code>--primary</code> の文字</b>
+          <span>コントラスト 3.3:1 しか出ず読みづらい。逆に面塗りへ <code>--primary-text</code> を使うと沈むので、2つを入れ替えない</span>
+        </div>
+      </div>
+    </div>
+    <p class="rule-note">
+      <code>--best</code>（緑=自己ベスト）と <code>--danger</code>（赤=削除）は意味が固定されたステータス色。アクセントを変えてもここは変えない。
+    </p>
+  </section>
+
+  <section>
+    <h2>角丸</h2>
+    <div class="radius-row">
+      <div class="radius-box" style="border-radius:var(--radius-s)">--radius-s<br>8px</div>
+      <div class="radius-box" style="border-radius:var(--radius-m)">--radius-m<br>14px</div>
+      <div class="radius-box" style="border-radius:var(--radius-l)">--radius-l<br>22px</div>
+    </div>
+  </section>
+
+  <section>
+    <h2>間隔（この6段以外を新設しない）</h2>
+    <div class="spacing-row">
+      <div class="spacing-col"><div class="spacing-box" style="width:4px;height:32px"></div><div class="spacing-label">sp-1<br>4px</div></div>
+      <div class="spacing-col"><div class="spacing-box" style="width:8px;height:32px"></div><div class="spacing-label">sp-2<br>8px</div></div>
+      <div class="spacing-col"><div class="spacing-box" style="width:12px;height:32px"></div><div class="spacing-label">sp-3<br>12px</div></div>
+      <div class="spacing-col"><div class="spacing-box" style="width:16px;height:32px"></div><div class="spacing-label">sp-4<br>16px</div></div>
+      <div class="spacing-col"><div class="spacing-box" style="width:24px;height:32px"></div><div class="spacing-label">sp-5<br>24px</div></div>
+      <div class="spacing-col"><div class="spacing-box" style="width:32px;height:32px"></div><div class="spacing-label">sp-6<br>32px</div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>タイポグラフィ（システムフォントのみ／Webフォント読み込みなし）</h2>
+    <div class="type-row"><div class="sample" style="font-size:26px;font-weight:800">筋トレ管理</div><div class="meta">画面見出し・26px/800</div></div>
+    <div class="type-row"><div class="sample" style="font-size:17px;font-weight:700">記録</div><div class="meta">タイトルバー・17px/700</div></div>
+    <div class="type-row"><div class="sample" style="font-size:30px;font-weight:800;font-variant-numeric:tabular-nums">100<span style="font-size:13px;font-weight:600;color:var(--text-2)">kg</span></div><div class="meta">数値強調・20〜30px/700〜800</div></div>
+    <div class="type-row"><div class="sample" style="font-size:12px;color:var(--text-2);font-weight:600">ラベル・補足</div><div class="meta">11〜13px</div></div>
+  </section>
+
+  <section>
+    <h2>ボタン</h2>
+    <div class="demo-row">
+      <button class="btn-primary">記録する</button>
+      <button class="btn-secondary">＋セット追加</button>
+      <button class="btn-plain">キャンセル</button>
+      <button class="btn-danger">削除する</button>
+    </div>
+    <table>
+      <tr><th>クラス</th><th>用途</th></tr>
+      <tr><td><code>.btn-primary</code></td><td>各画面の主操作（1画面に1つ）</td></tr>
+      <tr><td><code>.btn-secondary</code></td><td>アクセント色だが軽い操作</td></tr>
+      <tr><td><code>.btn-plain</code></td><td>キャンセル等の中立操作</td></tr>
+      <tr><td><code>.btn-danger</code></td><td>削除確定など破壊的操作の実行</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>リスト行のパターン</h2>
+    <div class="mock-phone">
+      <div class="set-row"><span class="idx">1</span><span class="vals">100kg × 5回</span><span class="trash">🗑</span></div>
+      <div class="set-row"><span class="idx">2</span><span class="vals">100kg × 5回</span><span class="trash">🗑</span></div>
+      <div class="weight-row best">
+        <span class="w">100kg</span>
+        <span><span class="reps">5回<span style="font-size:10px;background:var(--best);color:#fff;border-radius:8px;padding:2px 6px;margin-left:6px">最新</span></span><span class="date">2026-08-30</span></span>
+      </div>
+      <div class="weight-row">
+        <span class="w">90kg</span>
+        <span><span class="reps" style="color:var(--text-1)">8回</span><span class="date">2026-08-20</span></span>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>ボトムシート / 破壊確認</h2>
+    <div class="demo-row" style="align-items:flex-start">
+      <div class="sheet-mock">
+        <div class="sheet-title">セットを編集</div>
+        <div class="btn-primary" style="width:100%;margin-bottom:8px">保存する</div>
+        <div class="btn-plain" style="width:100%">キャンセル</div>
+      </div>
+      <div class="confirm-mock">
+        <div class="msg">ベンチプレス 100kg×5回 を削除しますか？</div>
+        <div class="confirm-actions">
+          <button class="btn-plain">キャンセル</button>
+          <button class="btn-danger">削除する</button>
+        </div>
+      </div>
+    </div>
+    <table>
+      <tr><th>パターン</th><th>用途</th></tr>
+      <tr><td>ボトムシート（下からスライド・上2角のみ角丸）</td><td>画面内モーダルはこの1パターンに統一</td></tr>
+      <tr><td>中央ダイアログ（<code>ConfirmDialog</code>）</td><td>破壊確認専用。他の用途に転用しない</td></tr>
+    </table>
+  </section>
+
+  <p class="lead">適用範囲: <code>web/</code> の見た目のみ。MCPツール応答文言・OAuth同意画面は <code>docs/design.md</code> の決定に従う。</p>
+</div>
+</body>
+</html>
