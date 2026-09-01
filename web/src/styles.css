@@ -47,6 +47,26 @@ button {
   font-family: inherit;
 }
 
+/* 見た目が44px未満の小さいアイコンボタンは、透明な擬似要素でタップ領域だけ44px角に広げる
+   （アイコンのサイズ・位置・レイアウトは一切動かさない。デザインガイド原則1） */
+.topbar .back,
+.topbar .reload,
+.set-row .trash {
+  position: relative;
+}
+
+.topbar .back::after,
+.topbar .reload::after,
+.set-row .trash::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
+
 .app-shell {
   max-width: 480px;
   margin: 0 auto;
