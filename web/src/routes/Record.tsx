@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { deleteSet, getLastValue, getToday, logSets } from "../api";
 import { BottomTabBar } from "../components/BottomTabBar";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { EditSetSheet } from "../components/EditSetSheet";
 import { ExercisePickerSheet } from "../components/ExercisePickerSheet";
 import { Stepper } from "../components/Stepper";
 import { formatWeight, todayJst } from "../format";
@@ -18,7 +17,6 @@ export function Record() {
   const [today, setToday] = useState<TodayEntry[]>([]);
   const [showPicker, setShowPicker] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<TodayEntry | null>(null);
-  const [editing, setEditing] = useState<TodayEntry | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -133,9 +131,6 @@ export function Record() {
               <span className="vals">
                 {formatWeight(entry.weightKg)} × {entry.reps}回
               </span>
-              <button className="edit" onClick={() => setEditing(entry)} aria-label="更新">
-                ✎
-              </button>
               <button className="trash" onClick={() => setPendingDelete(entry)} aria-label="削除">
                 🗑
               </button>
@@ -148,18 +143,6 @@ export function Record() {
 
       {showPicker && (
         <ExercisePickerSheet onSelect={handleSelectExercise} onClose={() => setShowPicker(false)} />
-      )}
-      {editing && (
-        <EditSetSheet
-          entry={editing}
-          exerciseName={editing.exerciseName ?? "(不明な種目)"}
-          performedOn={todayJst()}
-          onSaved={() => {
-            setEditing(null);
-            refreshToday();
-          }}
-          onClose={() => setEditing(null)}
-        />
       )}
       {pendingDelete && (
         <ConfirmDialog
