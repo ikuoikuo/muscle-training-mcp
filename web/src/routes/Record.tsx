@@ -18,14 +18,25 @@ export function Record() {
   const [showPicker, setShowPicker] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<TodayEntry | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     refreshToday();
   }, []);
 
-  function refreshToday() {
-    getToday().then((day) => setToday(day.entries));
+  async function refreshToday() {
+    setRefreshing(true);
+    setRefreshError(null);
+    try {
+      const day = await getToday();
+      setToday(day.entries);
+    } catch {
+      setRefreshError("再読み込みに失敗しました。通信状況を確認してもう一度お試しください。");
+    } finally {
+      setRefreshing(false);
+    }
   }
 
   async function handleSelectExercise(ex: Exercise) {
@@ -83,6 +94,14 @@ export function Record() {
       <div className="topbar">
         <div className="title">記録</div>
         <div className="sub">{dateLabel}・今日</div>
+        <button
+          className={`reload${refreshing ? " spinning" : ""}`}
+          onClick={refreshToday}
+          disabled={refreshing}
+          aria-label="再読み込み"
+        >
+          ↻
+        </button>
       </div>
       <div className="scroll">
         <button className="field-btn" onClick={() => setShowPicker(true)}>
@@ -121,6 +140,8 @@ export function Record() {
             </button>
           </>
         )}
+
+        {refreshError && <div className="error-note">{refreshError}</div>}
 
         <div className="section-label">今日のセット（{today.length}）</div>
         <div className="set-list">
