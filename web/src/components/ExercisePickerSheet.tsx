@@ -1,23 +1,7 @@
 import { useEffect, useState } from "react";
 import { createExercise, listExercises } from "../api";
+import { BODY_PARTS, EQUIPMENT, groupByBodyPart } from "../exerciseCategories";
 import type { Exercise } from "../types";
-
-const BODY_PARTS = [
-  { value: "chest", label: "胸" },
-  { value: "back", label: "背中" },
-  { value: "shoulder", label: "肩" },
-  { value: "arm", label: "腕" },
-  { value: "leg", label: "脚" },
-  { value: "core", label: "腹" },
-];
-
-const EQUIPMENT = [
-  { value: "barbell", label: "バーベル" },
-  { value: "dumbbell", label: "ダンベル" },
-  { value: "machine", label: "マシン" },
-  { value: "cable", label: "ケーブル" },
-  { value: "bodyweight", label: "自重" },
-];
 
 type Props = {
   onSelect: (exercise: Exercise) => void;
@@ -27,6 +11,7 @@ type Props = {
 export function ExercisePickerSheet({ onSelect, onClose }: Props) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Exercise[]>([]);
+  const [category, setCategory] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
   const [newName, setNewName] = useState("");
   const [newBodyPart, setNewBodyPart] = useState(BODY_PARTS[0].value);
@@ -39,6 +24,13 @@ export function ExercisePickerSheet({ onSelect, onClose }: Props) {
     }, 150);
     return () => clearTimeout(handle);
   }, [query]);
+
+  // query が空のとき results は全種目なので、そのままカテゴリ分けに使える。
+  // 検索中はカテゴリを横断して出す（部位をまたいだ絞り込みの逃げ道）。
+  const categories = groupByBodyPart(results);
+  const selected = categories.find((c) => c.value === category);
+  const listed = query ? results : (selected?.items ?? []);
+  const showCategories = !query && !selected;
 
   async function handleAdd() {
     if (!newName.trim()) return;
@@ -59,25 +51,45 @@ export function ExercisePickerSheet({ onSelect, onClose }: Props) {
   return (
     <div className="sheet-overlay" onClick={onClose}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
-        <div className="sheet-title">種目を選択</div>
+        <div className="sheet-title">
+          {selected && !query ? (
+            <button className="sheet-back" onClick={() => setCategory(null)}>
+              ← 部位
+            </button>
+          ) : null}
+          {selected && !query ? selected.label : "種目を選択"}
+        </div>
         <input
           className="sheet-search"
           placeholder="種目名で検索（別名でも可）"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          autoFocus
         />
-        <div className="sheet-list">
-          {results.map((ex) => (
-            <button key={ex.id} className="sheet-item" onClick={() => onSelect(ex)}>
-              <span>{ex.name}</span>
-              <span className="equip">{ex.equipment === "bodyweight" ? "自重" : ex.equipment}</span>
-            </button>
-          ))}
-          {results.length === 0 && (
-            <div className="empty-note">見つかりません。下から新規追加できます。</div>
-          )}
-        </div>
+        {showCategories ? (
+          <div className="sheet-categories">
+            {categories.map((c) => (
+              <button key={c.value} className="category-card" onClick={() => setCategory(c.value)}>
+                <span className="category-label">{c.label}</span>
+                <span className="category-count">{c.items.length}種目</span>
+              </button>
+            ))}
+            {categories.length === 0 && (
+              <div className="empty-note">種目がありません。下から新規追加できます。</div>
+            )}
+          </div>
+        ) : (
+          <div className="sheet-list">
+            {listed.map((ex) => (
+              <button key={ex.id} className="sheet-item" onClick={() => onSelect(ex)}>
+                <span>{ex.name}</span>
+                <span className="equip">{ex.equipment === "bodyweight" ? "自重" : ex.equipment}</span>
+              </button>
+            ))}
+            {listed.length === 0 && (
+              <div className="empty-note">見つかりません。下から新規追加できます。</div>
+            )}
+          </div>
+        )}
 
         {!showAddForm ? (
           <button className="btn-secondary" onClick={() => setShowAddForm(true)}>
