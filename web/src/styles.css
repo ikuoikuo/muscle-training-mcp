@@ -357,7 +357,8 @@ button {
   flex: 1;
 }
 
-.set-row .trash {
+.set-row .trash,
+.set-row .edit {
   color: var(--text-3);
   font-size: 16px;
   border: none;
