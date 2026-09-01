@@ -69,6 +69,40 @@ Worker が返す独立ルート `GET /privacy`（`src/privacy-page.ts` + `src/oa
 
 ## 運用手順
 
+### デプロイ（CI/CD）
+
+`.github/workflows/ci.yml` の1本で完結します。
+
+| トリガー | 動くジョブ |
+|---|---|
+| main への PR | `ci`（`build:web` → `typecheck` → `test`） |
+| main への push（＝マージ） | `ci` → `deploy`（D1 マイグレーション適用 → `wrangler deploy`） |
+
+`ci` が落ちたら `deploy` は動きません。main への push は run をキューさせるので、デプロイ同士が並走することもありません。
+
+手動デプロイが必要なとき（CI が壊れている等）はローカルから同じ手順を叩きます。
+
+```sh
+npm run build:web
+npx wrangler d1 migrations apply muscle-training-mcp --remote
+npx wrangler deploy
+```
+
+#### 必要な GitHub Secrets
+
+リポジトリの Settings → Secrets and variables → Actions に登録します。
+
+| Secret | 必須 | 中身 |
+|---|---|---|
+| `CLOUDFLARE_API_TOKEN` | 必須 | Cloudflare の API トークン。権限は **Workers Scripts: Edit** / **D1: Edit** / **Workers KV Storage: Edit** / **Account Settings: Read** |
+| `CLOUDFLARE_ACCOUNT_ID` | 任意 | トークンが複数アカウントに紐づく場合のみ。1アカウントなら wrangler が自動で解決するので不要 |
+
+`wrangler secret` で入れているアプリ側の秘密情報（`GOOGLE_CLIENT_SECRET` 等）は Worker に保存済みで、デプロイでは上書きされないため CI に渡す必要はありません。
+
+#### 破壊的マイグレーションの注意
+
+`deploy` はマイグレーションを当ててから Worker を差し替えます。カラム削除・リネームのような後方非互換な変更を1回のマージでやると、旧コードが新スキーマを見る一瞬が生まれます。その手の変更は「追加 → コード切り替え → 削除」に分けて別々のマージにしてください。
+
 ### 招待メールアドレスの追加
 
 ```sh
