@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { deleteSet, getLastValue, getToday, logSets } from "../api";
 import { BottomTabBar } from "../components/BottomTabBar";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { EditSetSheet } from "../components/EditSetSheet";
 import { ExercisePickerSheet } from "../components/ExercisePickerSheet";
 import { Stepper } from "../components/Stepper";
 import { formatWeight, todayJst } from "../format";
@@ -18,16 +17,26 @@ export function Record() {
   const [today, setToday] = useState<TodayEntry[]>([]);
   const [showPicker, setShowPicker] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<TodayEntry | null>(null);
-  const [editing, setEditing] = useState<TodayEntry | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     refreshToday();
   }, []);
 
-  function refreshToday() {
-    getToday().then((day) => setToday(day.entries));
+  async function refreshToday() {
+    setRefreshing(true);
+    setRefreshError(null);
+    try {
+      const day = await getToday();
+      setToday(day.entries);
+    } catch {
+      setRefreshError("再読み込みに失敗しました。通信状況を確認してもう一度お試しください。");
+    } finally {
+      setRefreshing(false);
+    }
   }
 
   async function handleSelectExercise(ex: Exercise) {
@@ -85,6 +94,14 @@ export function Record() {
       <div className="topbar">
         <div className="title">記録</div>
         <div className="sub">{dateLabel}・今日</div>
+        <button
+          className={`reload${refreshing ? " spinning" : ""}`}
+          onClick={refreshToday}
+          disabled={refreshing}
+          aria-label="再読み込み"
+        >
+          ↻
+        </button>
       </div>
       <div className="scroll">
         <button className="field-btn" onClick={() => setShowPicker(true)}>
@@ -124,6 +141,8 @@ export function Record() {
           </>
         )}
 
+        {refreshError && <div className="error-note">{refreshError}</div>}
+
         <div className="section-label">今日のセット（{today.length}）</div>
         <div className="set-list">
           {today.map((entry) => (
@@ -133,9 +152,6 @@ export function Record() {
               <span className="vals">
                 {formatWeight(entry.weightKg)} × {entry.reps}回
               </span>
-              <button className="edit" onClick={() => setEditing(entry)} aria-label="更新">
-                ✎
-              </button>
               <button className="trash" onClick={() => setPendingDelete(entry)} aria-label="削除">
                 🗑
               </button>
@@ -148,18 +164,6 @@ export function Record() {
 
       {showPicker && (
         <ExercisePickerSheet onSelect={handleSelectExercise} onClose={() => setShowPicker(false)} />
-      )}
-      {editing && (
-        <EditSetSheet
-          entry={editing}
-          exerciseName={editing.exerciseName ?? "(不明な種目)"}
-          performedOn={todayJst()}
-          onSaved={() => {
-            setEditing(null);
-            refreshToday();
-          }}
-          onClose={() => setEditing(null)}
-        />
       )}
       {pendingDelete && (
         <ConfirmDialog
