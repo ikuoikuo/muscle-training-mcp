@@ -8,7 +8,8 @@ function sqlString(value: string): string {
 
 function toInsertStatement(preset: ExercisePreset): string {
   const aliasesJson = JSON.stringify(preset.aliases);
-  return `INSERT INTO \`exercises\` (\`user_id\`, \`name\`, \`aliases\`, \`body_part\`, \`equipment\`) VALUES (NULL, ${sqlString(preset.name)}, ${sqlString(aliasesJson)}, ${sqlString(preset.bodyPart)}, ${sqlString(preset.equipment)});`;
+  const measure = preset.measure ?? "reps";
+  return `INSERT INTO \`exercises\` (\`user_id\`, \`name\`, \`aliases\`, \`body_part\`, \`equipment\`, \`measure\`) VALUES (NULL, ${sqlString(preset.name)}, ${sqlString(aliasesJson)}, ${sqlString(preset.bodyPart)}, ${sqlString(preset.equipment)}, ${sqlString(measure)});`;
 }
 
 const args = process.argv.slice(2);
@@ -18,15 +19,18 @@ function flag(name: string): string | undefined {
 }
 
 // Defaults preserve the original behaviour (full preset list -> migrations/0001_seed_exercise_presets.sql)
-// so `npm run db:seed:generate` with no args is unchanged. Pass --equipment/--out to emit an
-// incremental migration for a subset of presets (e.g. the bodyweight additions in 0002) without
-// touching an already-applied migration file.
+// so `npm run db:seed:generate` with no args is unchanged. Pass --equipment/--measure/--out to emit
+// an incremental migration for a subset of presets (e.g. the bodyweight additions in 0002, or the
+// duration-measured additions in 0004) without touching an already-applied migration file.
 const equipmentFilter = flag("equipment");
+const measureFilter = flag("measure");
 const outArg = flag("out") ?? "../migrations/0001_seed_exercise_presets.sql";
 
-const presets = equipmentFilter
-  ? exercisePresets.filter((p) => p.equipment === equipmentFilter)
-  : exercisePresets;
+const presets = exercisePresets.filter(
+  (p) =>
+    (equipmentFilter === undefined || p.equipment === equipmentFilter) &&
+    (measureFilter === undefined || (p.measure ?? "reps") === measureFilter),
+);
 
 const statements = presets.map(toInsertStatement);
 

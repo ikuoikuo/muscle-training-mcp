@@ -97,6 +97,8 @@ export type CreateUserExerciseInput = {
   aliases?: string[];
   bodyPart: string;
   equipment?: string;
+  // 'reps' (default) or 'duration' (docs/design.md §5.2).
+  measure?: "reps" | "duration";
 };
 
 export type CreateUserExerciseResult =
@@ -124,6 +126,7 @@ export async function createUserExercise(
       aliases: input.aliases ?? [],
       bodyPart: input.bodyPart,
       equipment: input.equipment,
+      measure: input.measure ?? "reps",
     })
     .returning();
   return { status: "created", exercise: created };

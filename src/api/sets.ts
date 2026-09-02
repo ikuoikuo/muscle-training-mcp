@@ -32,11 +32,18 @@ export function createSetsApp() {
       exercise: body.exercise,
       weightKg: body.weightKg ?? null,
       reps: body.reps,
+      durationSec: body.durationSec,
       sets: body.sets,
       performedOn: body.performedOn,
     });
 
     if (result.status === "not_found") return c.json({ status: "not_found" }, 404);
+    if (result.status === "weight_not_allowed") {
+      return c.json({ error: "negative weight_kg is only allowed for bodyweight exercises" }, 400);
+    }
+    if (result.status === "measure_mismatch") {
+      return c.json({ error: `this exercise is measured by ${result.measure}` }, 400);
+    }
     if (result.status === "ambiguous") {
       return c.json(
         { status: "ambiguous", candidates: result.candidates.map(serializeExercise) },
@@ -62,6 +69,7 @@ export function createSetsApp() {
       userId,
       setId,
       reps: body.reps,
+      durationSec: body.durationSec,
       performedOn: body.performedOn,
       exercise: body.exercise,
     };
@@ -77,6 +85,12 @@ export function createSetsApp() {
     if (result.status === "no_fields") return c.json({ error: "no fields to update" }, 400);
     if (result.status === "exercise_not_found") {
       return c.json({ error: `exercise not found: ${body.exercise}` }, 400);
+    }
+    if (result.status === "weight_not_allowed") {
+      return c.json({ error: "negative weight_kg is only allowed for bodyweight exercises" }, 400);
+    }
+    if (result.status === "measure_mismatch") {
+      return c.json({ error: `this exercise is measured by ${result.measure}` }, 400);
     }
     if (result.status === "ambiguous") return ambiguousResponse(c, result.candidates);
     return c.json(result, 200);

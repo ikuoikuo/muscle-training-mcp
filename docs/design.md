@@ -97,11 +97,15 @@ v1 は管理画面を作らない。`wrangler d1 execute` で直接 INSERT す�
 ```sql
 users          (id, email UNIQUE, name, created_at)
 allowed_emails (email PK, invited_at)
-exercises      (id, user_id NULL, name, aliases JSON, body_part, equipment, created_at)
+exercises      (id, user_id NULL, name, aliases JSON, body_part, equipment,
+                measure TEXT NOT NULL DEFAULT 'reps', created_at)
                -- user_id が NULL ならプリセット、値が入っていればそのユーザーの追加種目
+               -- measure: 'reps'（既定）か 'duration'（プランク・ランニング等、§5.2）
 workout_sets   (id, user_id, exercise_id, performed_on DATE, weight_kg REAL NULL,
-                reps INTEGER, set_index INTEGER, created_at)
+                reps INTEGER, duration_sec INTEGER NULL, set_index INTEGER, created_at)
                -- weight_kg が NULL なら自重種目（懸垂等）。0kg と区別するため NULL を予約する
+               -- weight_kg が負値なら補助（アシスト）重量。§5.1
+               -- duration_sec は measure: 'duration' の種目でのみ入る。reps 種目では常に NULL
 oauth_clients / oauth_tokens  -- OAuth 用。採用ライブラリの想定スキーマに合わせる
 ```
 
@@ -126,11 +130,23 @@ oauth_clients / oauth_tokens  -- OAuth 用。採用ライブラリの想定ス�
 
 - **`weight_kg IS NULL` が「自重」を意味する。** 0kg とは別物。`weight_kg = 0` は使わない
 - **プリセットに自重種目を追加する。** `equipment: "bodyweight"` で表現する。stage 1 で一度除外したものを戻す形になる（追加マイグレーションで投入する。既存行の書き換えは不要）
-- **時間計測種目（プランク等）は引き続き v1 対象外。** レップ数で数えられる自重種目だけを入れる。§8 の除外はそのまま有効
 - **NULL の比較に `=` を使わないこと。** SQL の `weight_kg = NULL` は常に偽になるため、重量で絞る処理は「値が指定されたら `=`、自重なら `IS NULL`」に分岐させる。stage 1 のドメイン関数（`bestRepsAtWeight()` / `getExerciseHistory()`）は `=` のみで実装されているので**修正が必要**
 - **自己最高レップの比較は「同一種目 × 同一重量」単位。** 自重種目では「同一種目 × 自重」が1つの母集団になる（体重の変動は記録しないので考慮しない）
 - UI 表記は「体重 × 8」のように重量欄に「体重」と出す（FUJ-669 の確定デザインの履歴画面がこの形）
 - **UI 用 API（FUJ-665）`GET /api/exercises/history` の `weight_kg` クエリパラメータは `weight_kg=bodyweight` を特別な値として受け付け、`weight_kg IS NULL` の記録だけに絞る。** 省略時は §6 の `get_exercise_history` ツールと同じく全件（自重含む）を返し、数値を渡せばその重量に絞る。`POST /api/sets` の `weightKg` は省略または `null` で自重として記録できる（`reps` のみ必須）。`GET /api/exercises/last-value` は元々重量で絞り込む引数を持たないため変更不要（最後の1件が自重ならそのまま `weightKg: null` を返す）
+- **補助（アシスト）重量は負値で表現する（`FUJ-764`）。** アシストマシン（アシストディップス・アシストプルアップ等）は「アシストが強いほど楽」なので、`weight_kg` に負値（例: `-20` = 20kg のアシスト）を入れる。新しいカラムは追加しない — 既存の連続軸（アシスト -20 → 自重 NULL → 加重 +10）をそのまま使うことで、自己最高の判定（「同一種目 × 同一重量」）が無変更で成立する
+  - **負値の `weight_kg` は `equipment: "bodyweight"` の種目でのみ許可する。** それ以外の種目（ベンチプレス等）で負値を渡すと `logSets()` / `updateSet()` が種目解決後に `weight_not_allowed` を返す（HTTP/MCP 双方とも 400 にマップする）
+  - `weightKgSchema` の下限は `-200` まで許容する（`.min(0)` は撤廃。上限は変更しない）。`weightKgQueryParamSchema` も同様に負値を受け付ける
+
+### 5.2 時間計測種目（v1 対象・`FUJ-764` で確定）
+
+プランク・ランニング等、レップ数ではなく時間で計測する種目を v1 の対象に含める。§8 で「対象外」としていた論点はこれで閉じる。
+
+- **`exercises.measure`**（`'reps'` | `'duration'`、既定 `'reps'`）で種目ごとに計測方法を持つ。`'duration'` の種目は `workout_sets.duration_sec` に秒数を必須で入れ、`reps` は `1` に固定する。`'reps'` の種目では `duration_sec` は常に NULL
+- **`reps` と `duration_sec` は種目の `measure` に応じて排他。** ドメイン層（`logSets()` / `updateSet()`）が種目解決後にチェックし、`measure` と食い違う入力（例: `duration` 種目に `reps` を渡す）は `measure_mismatch` を返す
+- `log_sets` は `duration_sec: number | number[]` を受け付ける。`sets` ショートハンドは `reps` と同様に `duration_sec` にも展開される
+- 自己最高の型が変わる: `log_sets` の返り値は `bestReps` ではなく **`best: { measure, value, isNewBest }`**。`get_exercise_history` の `bestAtWeight.maxReps` も **`{ weightKg, measure, best, lastPerformedOn }`** になる（`reps`/`duration` どちらでも同じ形）
+- プリセットに時間計測種目を5つ追加する（プランク、サイドプランク、ランニング、ウォーキング、エアロバイク。追加マイグレーションで投入、既存行の書き換えは不要）。これに伴い `bodyPart` に `"cardio"` を追加する
 
 ## 6. MCP ツール（8つ）
 
@@ -143,22 +159,25 @@ oauth_clients / oauth_tokens  -- OAuth 用。採用ライブラリの想定ス�
 | 引数 | 型 | 必須 | 説明 |
 |---|---|---|---|
 | `exercise` | string | ○ | 種目名または別名 |
-| `weight_kg` | number | — | 重量（kg）。**省略すると自重種目として NULL で記録する**（§5.1） |
-| `reps` | number \| number[] | ○ | 配列ならセットごとのレップ数 |
-| `sets` | number | — | 既定 1。`reps` が数値のとき何セット行ったか。`reps` が配列なら無視 |
+| `weight_kg` | number | — | 重量（kg）。**省略すると自重種目として NULL で記録する**（§5.1）。負値はアシスト重量として、対象が `equipment: "bodyweight"` の種目のときのみ許可する（§5.1） |
+| `reps` | number \| number[] | △ | 配列ならセットごとのレップ数。`duration_sec` とは排他で、対象種目の `measure` に一致する方を指定する（§5.2） |
+| `duration_sec` | number \| number[] | △ | 配列ならセットごとの秒数。`reps` とは排他（§5.2） |
+| `sets` | number | — | 既定 1。`reps`/`duration_sec` が数値のとき何セット行ったか。配列なら無視 |
 | `performed_on` | string | — | `YYYY-MM-DD`。既定は JST の今日 |
 
-返り値: 登録件数、解決された種目の正規名、その重量での自己最高レップ数（更新されたかどうかも）。自重種目では「その種目の自重記録」の中での最高レップ数を返す。
+`reps` / `duration_sec` はどちらか一方が必須（△）。対象種目の `measure` と食い違う場合（例: `duration` 種目に `reps`）は `measure_mismatch` を返す。
+
+返り値: 登録件数、解決された種目の正規名、自己最高値 `best: { measure, value, isNewBest }`（更新されたかどうかも）。自重種目では「その種目の自重記録」の中での最高値を返す。負値の `weight_kg` を非対応の種目に渡した場合は `weight_not_allowed` を返す。
 
 ### `get_exercise_history` — 種目の履歴
 
 | 引数 | 型 | 必須 | 説明 |
 |---|---|---|---|
 | `exercise` | string | ○ | 種目名または別名 |
-| `weight_kg` | number | — | 指定時はその重量に絞る。省略時は自重（NULL）の記録も含めて全件返す |
+| `weight_kg` | number | — | 指定時はその重量に絞る（負値のアシスト重量も指定できる、§5.1）。省略時は自重（NULL）の記録も含めて全件返す |
 | `limit` | number | — | 既定 20 |
 
-返り値: 直近の記録リスト（各エントリに `id` を含む。`update_set` / `delete_set` で対象を指定するのに使う）。`weight_kg` 指定時は **その重量での最高レップ数**と直近実施日を含める（受け入れ条件2がこれで満たされる）。自重種目の絞り込み専用引数は v1 では用意しない（自重種目はそもそも重量のバリエーションがないため、種目名だけで引ければ足りる）。
+返り値: 直近の記録リスト（各エントリに `id` と `duration_sec` を含む。`update_set` / `delete_set` で対象を指定するのに使う）。`weight_kg` 指定時は **その重量での自己最高値 `bestAtWeight: { weightKg, measure, best, lastPerformedOn }`** を含める（受け入れ条件2がこれで満たされる）。自重種目の絞り込み専用引数は v1 では用意しない（自重種目はそもそも重量のバリエーションがないため、種目名だけで引ければ足りる）。
 
 ### `get_recent_workouts` — 直近の記録
 
@@ -167,7 +186,7 @@ oauth_clients / oauth_tokens  -- OAuth 用。採用ライブラリの想定ス�
 | `days` | number | — | 既定 7 |
 | `limit` | number | — | 既定 50 |
 
-返り値: 日付ごとにグルーピングした記録。各エントリに種目の正規名（`exerciseName`）を含める。
+返り値: 日付ごとにグルーピングした記録。各エントリに種目の正規名（`exerciseName`）と `duration_sec` を含める。
 
 ### `list_exercises` — 種目一覧
 
@@ -185,6 +204,7 @@ oauth_clients / oauth_tokens  -- OAuth 用。採用ライブラリの想定ス�
 | `body_part` | string | ○ | 部位 |
 | `aliases` | string[] | — | 別名 |
 | `equipment` | string | — | 器具。自重種目は `"bodyweight"` |
+| `measure` | `"reps"` \| `"duration"` | — | 既定 `"reps"`。プランク・ランニング等の時間計測種目は `"duration"`（§5.2） |
 
 返り値: 作成した種目（`id` を含む）。同名の既存種目がある場合は新規作成せず `status: "duplicate"` として既存の種目を返す。
 
@@ -214,11 +234,14 @@ oauth_clients / oauth_tokens  -- OAuth 用。採用ライブラリの想定ス�
 | `target_exercise` | string | — | `set_id` を省略した場合の対象特定に使う種目名または別名（通常の別名解決）。`exercise`（変更先の種目）とは別の引数 — 両者が同じ「種目」でも役割が異なるため名前を分けている |
 | `performed_on` | string | — | `set_id` 指定時: 変更後の日付（省略すると変更しない）。`target_exercise` 指定時: 対象を特定する日付（省略時は**その種目の最新の記録日**）。曖昧さ回避のため、`target_exercise` 経由では対象特定にのみ使い、同時に別の日付へ移動させることはできない（移動したい場合は先に `set_id` を確認してから呼び直す） |
 | `set_index` | number | — | `target_exercise` 指定時のみ有効。対象日の何セット目か（省略時は**その日の最後のセット**） |
-| `weight_kg` | number \| null | — | 省略すると変更しない。`null` を明示すると自重種目に変更する（§5.1） |
-| `reps` | number | — | 省略すると変更しない |
+| `weight_kg` | number \| null | — | 省略すると変更しない。`null` を明示すると自重種目に変更する（§5.1）。負値は対象が `equipment: "bodyweight"` の種目のときのみ許可する |
+| `reps` | number | — | 省略すると変更しない。`duration_sec` とは排他（同時指定はエラー） |
+| `duration_sec` | number | — | 省略すると変更しない。`reps` とは排他（§5.2） |
 | `exercise` | string | — | 省略すると変更しない。指定時は通常の別名解決で変更先の種目を決める |
 
-返り値: 更新後のセット内容（`setId`・種目正規名・重量・レップ・日付・`set_index`）。変更対象のフィールドが1つもない場合は `status: "no_fields"` を返す。`target_exercise` が複数の種目にマッチした場合は何も変更せず `status: "ambiguous"` と候補一覧（`candidates`）を返す。マッチが0件の場合は `not_found`。`performed_on` または `exercise` を変更した場合、`set_index` は移動先グループ（同一ユーザー・同一種目・同一日）の末尾（`max(set_index) + 1`）に振り直す。他ユーザーのセットは（`set_id` 指定でも `target_exercise` 指定でも）`not_found` を返す（他人のセットの存在を漏らさない）。
+`weight_kg` と同様、`reps` / `duration_sec` も「省略（変更しない）」を値の有無（キーの存在）で判定する。変更後の値が対象種目の `measure` と食い違う場合は `measure_mismatch` を、非対応の種目に負値の `weight_kg` を渡した場合は `weight_not_allowed` を返す。
+
+返り値: 更新後のセット内容（`setId`・種目正規名・重量・レップ・`duration_sec`・日付・`set_index`）。変更対象のフィールドが1つもない場合は `status: "no_fields"` を返す。`target_exercise` が複数の種目にマッチした場合は何も変更せず `status: "ambiguous"` と候補一覧（`candidates`）を返す。マッチが0件の場合は `not_found`。`performed_on` または `exercise` を変更した場合、`set_index` は移動先グループ（同一ユーザー・同一種目・同一日）の末尾（`max(set_index) + 1`）に振り直す。他ユーザーのセットは（`set_id` 指定でも `target_exercise` 指定でも）`not_found` を返す（他人のセットの存在を漏らさない）。
 
 `weight_kg` は「省略（変更しない）」と「明示的な `null`（自重に変更）」を区別する。呼び出し側 LLM がこの区別を守れるよう、ツールの `description` で明記する。ツールの `description` で「実行前に変更内容をユーザーに確認してから呼び出す」ことも指示する。
 
@@ -395,7 +418,9 @@ FUJ-669 で確定した画面設計に含まれるため、v1 の対象とする
 
 ## 8. v1 でやらないこと
 
-体重・体脂肪率、RPE / RIR、インターバル、有酸素・時間計測種目（プランク等）、メモ欄、推定1RM・週間ボリューム等の分析、グラフ、次回メニュー提案、オフライン対応 / PWA、lb 対応、既存データ移行、APIキー発行、招待管理画面。
+体重・体脂肪率、RPE / RIR、インターバル、メモ欄、推定1RM・週間ボリューム等の分析、グラフ、次回メニュー提案、オフライン対応 / PWA、lb 対応、既存データ移行、APIキー発行、招待管理画面。
+
+（有酸素・時間計測種目は `FUJ-764` で v1 対象に変更済み。§5.2 参照）
 
 **勝手に足さない。** 必要になったら FUJ-663 で相談する。
 

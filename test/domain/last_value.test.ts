@@ -56,6 +56,7 @@ describe("getLastValue", () => {
       expect(result.lastValue).toEqual({
         weightKg: 60,
         reps: 8,
+        durationSec: null,
         performedOn: "2026-08-17",
       });
     }

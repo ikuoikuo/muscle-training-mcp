@@ -10,11 +10,23 @@ function weightCondition(weightKg: number | null): SQL {
   return weightKg === null ? isNull(workoutSets.weightKg) : eq(workoutSets.weightKg, weightKg);
 }
 
+export type Measure = "reps" | "duration";
+
+// Assist weight (docs/design.md §5.1): a negative weight_kg is only meaningful for a bodyweight
+// exercise (e.g. an assisted pull-up machine at -20kg). Anything else (e.g. bench press -20kg)
+// is rejected here rather than silently stored.
+function weightAllowed(exercise: ExerciseRecord, weightKg: number | null): boolean {
+  return weightKg === null || weightKg >= 0 || exercise.equipment === "bodyweight";
+}
+
 export type LogSetsInput = {
   userId: number;
   exercise: string;
   weightKg: number | null;
-  reps: number | number[];
+  // Exactly one of reps/durationSec must match the resolved exercise's measure (docs/design.md
+  // §5.2) — checked here, after resolution, since the schema layer can't know the exercise yet.
+  reps?: number | number[];
+  durationSec?: number | number[];
   sets?: number;
   performedOn?: string;
   now?: Date;
@@ -25,10 +37,12 @@ export type LogSetsResult =
       status: "logged";
       exerciseName: string;
       setsInserted: number;
-      bestReps: { value: number; isNewBest: boolean };
+      best: { measure: Measure; value: number; isNewBest: boolean };
     }
   | { status: "ambiguous"; candidates: ExerciseRecord[] }
-  | { status: "not_found" };
+  | { status: "not_found" }
+  | { status: "weight_not_allowed" }
+  | { status: "measure_mismatch"; measure: Measure };
 
 export async function logSets(
   db: Db,
@@ -41,10 +55,33 @@ export async function logSets(
   if (resolution.status !== "resolved") return resolution;
 
   const exercise = resolution.exercise;
+  const measure = exercise.measure as Measure;
+  if (!weightAllowed(exercise, input.weightKg)) return { status: "weight_not_allowed" };
+
+  // reps and durationSec are exclusive; whichever matches the exercise's measure drives how many
+  // rows get inserted, and the other column is fixed (reps: 1 for a duration exercise; durationSec:
+  // null for a reps exercise) rather than left to the caller.
+  let repsPerSet: number[];
+  let durationPerSet: (number | null)[];
+  if (measure === "duration") {
+    if (input.durationSec === undefined || input.reps !== undefined) {
+      return { status: "measure_mismatch", measure };
+    }
+    durationPerSet = Array.isArray(input.durationSec)
+      ? input.durationSec
+      : Array.from({ length: input.sets ?? 1 }, () => input.durationSec as number);
+    repsPerSet = durationPerSet.map(() => 1);
+  } else {
+    if (input.reps === undefined || input.durationSec !== undefined) {
+      return { status: "measure_mismatch", measure };
+    }
+    repsPerSet = Array.isArray(input.reps)
+      ? input.reps
+      : Array.from({ length: input.sets ?? 1 }, () => input.reps as number);
+    durationPerSet = repsPerSet.map(() => null);
+  }
+
   const performedOn = input.performedOn ?? todayInJst(input.now ?? new Date());
-  const repsPerSet = Array.isArray(input.reps)
-    ? input.reps
-    : Array.from({ length: input.sets ?? 1 }, () => input.reps as number);
 
   const [{ maxSetIndex }] = await db
     .select({ maxSetIndex: max(workoutSets.setIndex) })
@@ -58,10 +95,11 @@ export async function logSets(
     );
   const startIndex = (maxSetIndex ?? 0) + 1;
 
-  const previousBest = await bestRepsAtWeight(db, {
+  const previousBest = await bestValueAtWeight(db, {
     userId: input.userId,
     exerciseId: exercise.id,
     weightKg: input.weightKg,
+    measure,
   });
 
   await db.insert(workoutSets).values(
@@ -71,33 +109,38 @@ export async function logSets(
       performedOn,
       weightKg: input.weightKg,
       reps,
+      durationSec: durationPerSet[i],
       setIndex: startIndex + i,
     })),
   );
 
-  const newBest = Math.max(previousBest ?? 0, ...repsPerSet);
+  const insertedValues = measure === "duration" ? durationPerSet as number[] : repsPerSet;
+  const newBest = Math.max(previousBest ?? 0, ...insertedValues);
 
   return {
     status: "logged",
     exerciseName: exercise.name,
     setsInserted: repsPerSet.length,
-    bestReps: {
+    best: {
+      measure,
       value: newBest,
       isNewBest: previousBest === null || newBest > previousBest,
     },
   };
 }
 
-async function bestRepsAtWeight(
+async function bestValueAtWeight(
   db: Db,
   {
     userId,
     exerciseId,
     weightKg,
-  }: { userId: number; exerciseId: number; weightKg: number | null },
+    measure,
+  }: { userId: number; exerciseId: number; weightKg: number | null; measure: Measure },
 ): Promise<number | null> {
+  const column = measure === "duration" ? workoutSets.durationSec : workoutSets.reps;
   const [row] = await db
-    .select({ maxReps: max(workoutSets.reps) })
+    .select({ maxValue: max(column) })
     .from(workoutSets)
     .where(
       and(
@@ -106,7 +149,7 @@ async function bestRepsAtWeight(
         weightCondition(weightKg),
       ),
     );
-  return row?.maxReps ?? null;
+  return row?.maxValue ?? null;
 }
 
 export type GetExerciseHistoryInput = {
@@ -127,9 +170,15 @@ export type GetExerciseHistoryResult =
         performedOn: string;
         weightKg: number | null;
         reps: number;
+        durationSec: number | null;
         setIndex: number;
       }[];
-      bestAtWeight?: { weightKg: number | null; maxReps: number; lastPerformedOn: string };
+      bestAtWeight?: {
+        weightKg: number | null;
+        measure: Measure;
+        best: number;
+        lastPerformedOn: string;
+      };
     }
   | { status: "ambiguous"; candidates: ExerciseRecord[] }
   | { status: "not_found" };
@@ -145,6 +194,7 @@ export async function getExerciseHistory(
   if (resolution.status !== "resolved") return resolution;
 
   const exercise = resolution.exercise;
+  const measure = exercise.measure as Measure;
   const baseConditions = [
     eq(workoutSets.userId, input.userId),
     eq(workoutSets.exerciseId, exercise.id),
@@ -161,6 +211,7 @@ export async function getExerciseHistory(
       performedOn: workoutSets.performedOn,
       weightKg: workoutSets.weightKg,
       reps: workoutSets.reps,
+      durationSec: workoutSets.durationSec,
       setIndex: workoutSets.setIndex,
     })
     .from(workoutSets)
@@ -181,20 +232,22 @@ export async function getExerciseHistory(
         : undefined;
 
   let bestAtWeight:
-    | { weightKg: number | null; maxReps: number; lastPerformedOn: string }
+    | { weightKg: number | null; measure: Measure; best: number; lastPerformedOn: string }
     | undefined;
   if (effectiveWeightKg !== undefined) {
+    const column = measure === "duration" ? workoutSets.durationSec : workoutSets.reps;
     const [row] = await db
       .select({
-        maxReps: max(workoutSets.reps),
+        bestValue: max(column),
         lastPerformedOn: sql<string>`max(${workoutSets.performedOn})`,
       })
       .from(workoutSets)
       .where(and(...baseConditions, weightCondition(effectiveWeightKg)));
-    if (row?.maxReps != null) {
+    if (row?.bestValue != null) {
       bestAtWeight = {
         weightKg: effectiveWeightKg,
-        maxReps: row.maxReps,
+        measure,
+        best: row.bestValue,
         lastPerformedOn: row.lastPerformedOn,
       };
     }
@@ -227,6 +280,7 @@ export async function getRecentWorkouts(
       exerciseId: workoutSets.exerciseId,
       weightKg: workoutSets.weightKg,
       reps: workoutSets.reps,
+      durationSec: workoutSets.durationSec,
       setIndex: workoutSets.setIndex,
     })
     .from(workoutSets)
@@ -435,6 +489,9 @@ export type UpdateSetInput = {
   // always assigning `weightKg: args.weight_kg`, or "omitted" and "null" become indistinguishable.
   weightKg?: number | null;
   reps?: number;
+  // Same "presence, not value" convention as weightKg. reps/durationSec are mutually exclusive
+  // when both are given, and whichever is given must match the (possibly new) exercise's measure.
+  durationSec?: number;
   performedOn?: string;
   exercise?: string;
 };
@@ -446,12 +503,15 @@ export type UpdateSetResult =
       exerciseName: string;
       weightKg: number | null;
       reps: number;
+      durationSec: number | null;
       performedOn: string;
       setIndex: number;
     }
   | { status: "not_found" }
   | { status: "no_fields" }
   | { status: "exercise_not_found" }
+  | { status: "weight_not_allowed" }
+  | { status: "measure_mismatch"; measure: Measure }
   | { status: "ambiguous"; candidates: ExerciseRecord[] };
 
 export async function updateSet(
@@ -460,9 +520,14 @@ export async function updateSet(
 ): Promise<UpdateSetResult> {
   const usingTarget = input.setId === undefined;
   const hasWeightKg = "weightKg" in input;
+  const hasDurationSec = input.durationSec !== undefined;
+  if (input.reps !== undefined && hasDurationSec) {
+    return { status: "measure_mismatch", measure: "reps" };
+  }
   const hasChangeFields =
     hasWeightKg ||
     input.reps !== undefined ||
+    hasDurationSec ||
     input.exercise !== undefined ||
     (!usingTarget && input.performedOn !== undefined);
   if (!hasChangeFields) return { status: "no_fields" };
@@ -511,9 +576,24 @@ export async function updateSet(
     exerciseId = resolution.exercise.id;
   }
 
+  const [exercise] = await getExercisesByIds(db, [exerciseId]);
+  const measure = (exercise?.measure as Measure | undefined) ?? "reps";
+  if (measure === "duration" && input.reps !== undefined) {
+    return { status: "measure_mismatch", measure };
+  }
+  if (measure === "reps" && hasDurationSec) {
+    return { status: "measure_mismatch", measure };
+  }
+
   const performedOn = input.performedOn ?? existing.performedOn;
   const weightKg = hasWeightKg ? (input.weightKg ?? null) : existing.weightKg;
-  const reps = input.reps ?? existing.reps;
+  if (exercise && !weightAllowed(exercise, weightKg)) return { status: "weight_not_allowed" };
+
+  const reps = measure === "duration" ? 1 : (input.reps ?? existing.reps);
+  const durationSec = measure === "duration" ? (input.durationSec ?? existing.durationSec) : null;
+  if (measure === "duration" && durationSec == null) {
+    return { status: "measure_mismatch", measure };
+  }
 
   // set_index is a per-(user, exercise, day) sequence, so moving a set to a different exercise
   // or day requires re-numbering it to the end of its new group (docs/design.md §5).
@@ -534,10 +614,8 @@ export async function updateSet(
 
   await db
     .update(workoutSets)
-    .set({ exerciseId, performedOn, weightKg, reps, setIndex })
+    .set({ exerciseId, performedOn, weightKg, reps, durationSec, setIndex })
     .where(and(eq(workoutSets.id, existing.id), eq(workoutSets.userId, input.userId)));
-
-  const [exercise] = await getExercisesByIds(db, [exerciseId]);
 
   return {
     status: "updated",
@@ -545,6 +623,7 @@ export async function updateSet(
     exerciseName: exercise?.name ?? "",
     weightKg,
     reps,
+    durationSec,
     performedOn,
     setIndex,
   };
@@ -555,7 +634,12 @@ export type GetLastValueResult =
   | {
       status: "resolved";
       exerciseName: string;
-      lastValue: { weightKg: number | null; reps: number; performedOn: string } | null;
+      lastValue: {
+        weightKg: number | null;
+        reps: number;
+        durationSec: number | null;
+        performedOn: string;
+      } | null;
     }
   | { status: "ambiguous"; candidates: ExerciseRecord[] }
   | { status: "not_found" };
@@ -575,6 +659,7 @@ export async function getLastValue(
     .select({
       weightKg: workoutSets.weightKg,
       reps: workoutSets.reps,
+      durationSec: workoutSets.durationSec,
       performedOn: workoutSets.performedOn,
     })
     .from(workoutSets)

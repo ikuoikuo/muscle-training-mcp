@@ -115,7 +115,7 @@ describe("exercises API", () => {
     );
     expect(res.status).toBe(200);
     const body = (await res.json()) as any;
-    expect(body.bestAtWeight).toMatchObject({ weightKg: 100, maxReps: 3 });
+    expect(body.bestAtWeight).toMatchObject({ weightKg: 100, best: 3 });
   });
 
   test("GET /last-value returns the most recently logged weight and reps", async () => {
@@ -179,7 +179,7 @@ describe("exercises API", () => {
     );
     expect(res.status).toBe(200);
     const body = (await res.json()) as any;
-    expect(body.bestAtWeight).toMatchObject({ weightKg: null, maxReps: 10 });
+    expect(body.bestAtWeight).toMatchObject({ weightKg: null, best: 10 });
     expect(body.entries).toHaveLength(2);
     expect(body.entries.every((e: any) => e.weightKg === null)).toBe(true);
   });
@@ -208,7 +208,7 @@ describe("exercises API", () => {
     );
     expect(res.status).toBe(200);
     const body = (await res.json()) as any;
-    expect(body.bestAtWeight).toMatchObject({ weightKg: null, maxReps: 9 });
+    expect(body.bestAtWeight).toMatchObject({ weightKg: null, best: 9 });
   });
 
   test("GET /last-value returns weightKg: null for a bodyweight exercise's last set", async () => {
@@ -236,6 +236,43 @@ describe("exercises API", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as any;
     expect(body.lastValue).toMatchObject({ weightKg: null, reps: 7 });
+  });
+
+  // FUJ-764: assist weight (negative weight_kg) history filtering.
+  test("GET /history?weight_kg=-20 filters to that assist level only", async () => {
+    await db.insert(exercises).values({
+      userId: null,
+      name: "テストアシストディップス",
+      aliases: ["テストアシスト"],
+      bodyPart: "chest",
+      equipment: "bodyweight",
+    });
+    await logSets(db, {
+      userId: user.id,
+      exercise: "テストアシストディップス",
+      weightKg: -20,
+      reps: 5,
+      now: new Date("2026-08-10T03:00:00Z"),
+    });
+    await logSets(db, {
+      userId: user.id,
+      exercise: "テストアシストディップス",
+      weightKg: -10,
+      reps: 8,
+      now: new Date("2026-08-17T03:00:00Z"),
+    });
+
+    const app = createExercisesApp();
+    const res = await app.request(
+      "https://ui.example.com/history?exercise=テストアシストディップス&weight_kg=-20",
+      { headers: { cookie } },
+      testEnv(),
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as any;
+    expect(body.entries).toHaveLength(1);
+    expect(body.entries[0].weightKg).toBe(-20);
+    expect(body.bestAtWeight).toMatchObject({ weightKg: -20, best: 5 });
   });
 
   // Regression test for the PR #3 review's local repro (issuecomment-5323528639):
