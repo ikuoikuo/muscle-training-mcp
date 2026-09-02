@@ -122,11 +122,8 @@ export function Record() {
 
             {error && <div className="error-note">{error}</div>}
 
-            <button className="btn-primary" onClick={handleLogSet} disabled={submitting}>
+            <button className="btn-primary btn-lg" onClick={handleLogSet} disabled={submitting}>
               ＋ セットを記録
-            </button>
-            <button className="btn-secondary" onClick={handleLogSet} disabled={submitting}>
-              ⤾ 同じ内容で+1セット
             </button>
           </>
         )}
