@@ -11,12 +11,21 @@ export const repsSchema = z.union([
   z.array(z.number().int().min(1)).min(1),
 ]);
 
+// Seconds held/performed, for measure: "duration" exercises (docs/design.md §5.2). Same shape as
+// repsSchema (array = per-set values) since `sets` expands a single value the same way for both.
+export const durationSecSchema = z.union([
+  z.number().int().min(1),
+  z.array(z.number().int().min(1)).min(1),
+]);
+
 export const setsCountSchema = z.number().int().min(1).optional();
 
 // Magnitude constraint for a weight in kg, reused with different optional/nullable wrapping
 // depending on the boundary. weight_kg is stored as NULL for bodyweight sets, never 0
-// (docs/design.md §5.1) — omitting or passing null must both mean "bodyweight".
-export const weightKgSchema = z.number().min(0);
+// (docs/design.md §5.1) — omitting or passing null must both mean "bodyweight". Negative values
+// are an assist weight on a bodyweight exercise (docs/design.md §5.1) — allowed here at the
+// schema level, restricted to equipment === "bodyweight" in the domain layer (logSets/updateSet).
+export const weightKgSchema = z.number().min(-200);
 export const nullableWeightKgSchema = weightKgSchema.nullable().optional();
 
 export const performedOnSchema = z
@@ -24,23 +33,39 @@ export const performedOnSchema = z
   .regex(/^\d{4}-\d{2}-\d{2}$/, "performedOn must be in YYYY-MM-DD format")
   .optional();
 
-export const logSetsBodySchema = z.object({
-  exercise: exerciseNameSchema,
-  weightKg: nullableWeightKgSchema,
-  reps: repsSchema,
-  sets: setsCountSchema,
-  performedOn: performedOnSchema,
-});
+// reps / durationSec are exclusive: which one is required depends on the exercise's measure
+// ("reps" | "duration"), resolved only after the exercise lookup — so this schema just enforces
+// "exactly one of the two is present" and leaves the measure match itself to the domain layer
+// (logSets returns status: "measure_mismatch" when the wrong one is given).
+export const logSetsBodySchema = z
+  .object({
+    exercise: exerciseNameSchema,
+    weightKg: nullableWeightKgSchema,
+    reps: repsSchema.optional(),
+    durationSec: durationSecSchema.optional(),
+    sets: setsCountSchema,
+    performedOn: performedOnSchema,
+  })
+  .refine((v) => (v.reps !== undefined) !== (v.durationSec !== undefined), {
+    message: "exactly one of reps or durationSec is required",
+  });
 
 // PATCH /api/sets/:id body (src/api/sets.ts). Same "omit vs null" weightKg distinction as
 // update_set on the MCP boundary (docs/design.md §6) — the handler must check
-// `"weightKg" in parsed.data` rather than `body.weightKg ?? null`.
-export const updateSetBodySchema = z.object({
-  weightKg: nullableWeightKgSchema,
-  reps: z.number().int().min(1).optional(),
-  performedOn: performedOnSchema,
-  exercise: exerciseNameSchema.optional(),
-});
+// `"weightKg" in parsed.data` rather than `body.weightKg ?? null`. reps/durationSec follow the
+// "presence, not value" convention too (omit = unchanged) but are mutually exclusive when both
+// are given — a single set is either measured in reps or in duration, never both.
+export const updateSetBodySchema = z
+  .object({
+    weightKg: nullableWeightKgSchema,
+    reps: z.number().int().min(1).optional(),
+    durationSec: z.number().int().min(1).optional(),
+    performedOn: performedOnSchema,
+    exercise: exerciseNameSchema.optional(),
+  })
+  .refine((v) => v.reps === undefined || v.durationSec === undefined, {
+    message: "reps and durationSec cannot both be set",
+  });
 
 // Parses a query-string integer, rejecting non-numeric input (including "abc" -> NaN) instead
 // of silently letting NaN reach a SQL query. Absent params stay absent.

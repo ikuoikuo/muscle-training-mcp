@@ -29,6 +29,8 @@ export const exercises = sqliteTable("exercises", {
   aliases: text("aliases", { mode: "json" }).notNull().$type<string[]>(),
   bodyPart: text("body_part").notNull(),
   equipment: text("equipment"),
+  // 'reps' (default) or 'duration' — see workout_sets.durationSec below.
+  measure: text("measure").notNull().default("reps"),
   createdAt: text("created_at").notNull().default(sql`(current_timestamp)`),
 });
 
@@ -37,8 +39,11 @@ export const workoutSets = sqliteTable("workout_sets", {
   userId: integer("user_id").notNull().references(() => users.id),
   exerciseId: integer("exercise_id").notNull().references(() => exercises.id),
   performedOn: text("performed_on").notNull(),
+  // Negative = assist weight for a bodyweight exercise (docs/design.md §5.1), NULL = bodyweight.
   weightKg: real("weight_kg"),
   reps: integer("reps").notNull(),
+  // Set only for exercises.measure = 'duration'; reps is fixed at 1 for those (docs/design.md §5.2).
+  durationSec: integer("duration_sec"),
   setIndex: integer("set_index").notNull(),
   createdAt: text("created_at").notNull().default(sql`(current_timestamp)`),
 }, (table) => ({

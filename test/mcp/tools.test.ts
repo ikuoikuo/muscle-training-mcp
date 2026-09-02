@@ -100,7 +100,7 @@ describe("MCP tools boundary", () => {
     expect(body.result?.isError ?? body.error !== undefined).toBe(true);
   });
 
-  test("log_sets rejects reps:-5 instead of silently reporting bestReps:0", async () => {
+  test("log_sets rejects reps:-5 instead of silently reporting best:0", async () => {
     const { body } = await callTool(
       db,
       authInfoWith(userId, ["workouts:write"]),
@@ -108,6 +108,63 @@ describe("MCP tools boundary", () => {
       { exercise: "ベンチ", weight_kg: 100, reps: -5 },
     );
     expect(body.result?.isError ?? body.error !== undefined).toBe(true);
+  });
+
+  // FUJ-764: reps and duration_sec are mutually exclusive and exactly one is required.
+  test("log_sets rejects passing both reps and duration_sec", async () => {
+    const { body } = await callTool(
+      db,
+      authInfoWith(userId, ["workouts:write"]),
+      "log_sets",
+      { exercise: "ベンチ", weight_kg: 100, reps: 5, duration_sec: 30 },
+    );
+    expect(body.result?.isError ?? body.error !== undefined).toBe(true);
+  });
+
+  test("log_sets rejects passing neither reps nor duration_sec", async () => {
+    const { body } = await callTool(
+      db,
+      authInfoWith(userId, ["workouts:write"]),
+      "log_sets",
+      { exercise: "ベンチ", weight_kg: 100 },
+    );
+    expect(body.result?.isError ?? body.error !== undefined).toBe(true);
+  });
+
+  test("log_sets rejects a negative weight_kg on a non-bodyweight exercise", async () => {
+    const { body } = await callTool(
+      db,
+      authInfoWith(userId, ["workouts:write"]),
+      "log_sets",
+      { exercise: "ベンチ", weight_kg: -20, reps: 5 },
+    );
+    expect(body.result?.isError).toBe(true);
+    expect(body.result?.content[0].text).toContain("negative weight_kg is only allowed for bodyweight exercises");
+  });
+
+  test("log_sets logs duration_sec against a real duration-measured preset", async () => {
+    const { body } = await callTool(
+      db,
+      authInfoWith(userId, ["workouts:write"]),
+      "log_sets",
+      { exercise: "プランク", duration_sec: 60 },
+    );
+    expect(body.error).toBeUndefined();
+    expect(body.result?.isError).toBeFalsy();
+    const payload = JSON.parse(body.result!.content[0].text);
+    expect(payload).toMatchObject({ status: "logged", exerciseName: "プランク" });
+    expect(payload.best).toEqual({ measure: "duration", value: 60, isNewBest: true });
+  });
+
+  test("log_sets rejects reps for a duration-measured exercise", async () => {
+    const { body } = await callTool(
+      db,
+      authInfoWith(userId, ["workouts:write"]),
+      "log_sets",
+      { exercise: "プランク", reps: 10 },
+    );
+    expect(body.result?.isError).toBe(true);
+    expect(body.result?.content[0].text).toContain("this exercise is measured by duration");
   });
 
   test("log_sets without workouts:write scope is rejected", async () => {
@@ -134,7 +191,7 @@ describe("MCP tools boundary", () => {
       { exercise: "ベンチ", weight_kg: 100 },
     );
     const payload = JSON.parse(body.result!.content[0].text);
-    expect(payload.bestAtWeight.maxReps).toBe(1);
+    expect(payload.bestAtWeight.best).toBe(1);
   });
 
   test('logging "懸垂10回" with weight_kg omitted records a bodyweight set', async () => {
@@ -150,7 +207,7 @@ describe("MCP tools boundary", () => {
     expect(payload).toMatchObject({
       status: "logged",
       exerciseName: "チンニング",
-      bestReps: { value: 10, isNewBest: true },
+      best: { measure: "reps", value: 10, isNewBest: true },
     });
   });
 
@@ -182,7 +239,7 @@ describe("MCP tools boundary", () => {
     );
     const payload = JSON.parse(body.result!.content[0].text);
     expect(payload.bestAtWeight.weightKg).toBeNull();
-    expect(payload.bestAtWeight.maxReps).toBe(10);
+    expect(payload.bestAtWeight.best).toBe(10);
   });
 
   test("get_recent_workouts entries include exerciseName", async () => {
@@ -496,6 +553,17 @@ describe("MCP tools boundary", () => {
     });
     expect(body.result?.isError).toBe(true);
     expect(body.result?.content[0].text).toContain("no fields");
+  });
+
+  // FUJ-764: reps and duration_sec are mutually exclusive on update_set too.
+  test("update_set rejects passing both reps and duration_sec", async () => {
+    const setId = await loggedSetId();
+    const { body } = await callTool(db, authInfoWith(userId, ["workouts:write"]), "update_set", {
+      set_id: setId,
+      reps: 5,
+      duration_sec: 30,
+    });
+    expect(body.result?.isError).toBe(true);
   });
 
   test("update_set cannot edit another user's set", async () => {
