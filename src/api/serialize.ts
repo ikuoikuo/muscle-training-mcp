@@ -24,13 +24,15 @@ type WorkoutDay = { performedOn: string; entries: WorkoutEntry[] };
 export async function attachExerciseNames(db: Db, days: WorkoutDay[]) {
   const ids = Array.from(new Set(days.flatMap((d) => d.entries.map((e) => e.exerciseId))));
   const exerciseList = await getExercisesByIds(db, ids);
-  const nameById = new Map(exerciseList.map((e) => [e.id, e.name]));
+  const byId = new Map(exerciseList.map((e) => [e.id, e]));
   return days.map((d) => ({
     performedOn: d.performedOn,
     entries: d.entries.map((e) => ({
       id: e.id,
       exerciseId: e.exerciseId,
-      exerciseName: nameById.get(e.exerciseId) ?? null,
+      exerciseName: byId.get(e.exerciseId)?.name ?? null,
+      // 編集シートの重量ステッパーの刻みを器具で決めるため (FUJ-763)
+      equipment: byId.get(e.exerciseId)?.equipment ?? null,
       weightKg: e.weightKg,
       reps: e.reps,
       setIndex: e.setIndex,
