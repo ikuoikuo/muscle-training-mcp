@@ -5,6 +5,7 @@ export function BottomTabBar() {
   const location = useLocation();
   const onRecord = location.pathname === "/";
   const onHistory = location.pathname.startsWith("/history");
+  const onSettings = location.pathname.startsWith("/settings") || location.pathname === "/setup";
 
   return (
     <div className="tabbar">
@@ -17,11 +18,12 @@ export function BottomTabBar() {
       >
         <div className="dot">☰</div>履歴
       </button>
-      {/* /setup は SPA のルートではなく Worker が返す独立ページ（src/setup-page.ts）なので、
-          navigate ではなく通常のリンクで抜ける。 */}
-      <a className="tab" href="/setup">
+      <button
+        className={`tab ${onSettings ? "active" : ""}`}
+        onClick={() => navigate("/settings")}
+      >
         <div className="dot">⚙</div>設定
-      </a>
+      </button>
     </div>
   );
 }

@@ -8,7 +8,6 @@ import { findOrCreateUser, isEmailInvited } from "../domain/users";
 import { signState, verifyState } from "./state";
 import { buildGoogleAuthorizeUrl, exchangeGoogleCode, fetchGoogleUser } from "./google";
 import { PRIVACY_PAGE } from "../privacy-page";
-import { setupPage } from "../setup-page";
 
 // Binds this authorization flow to the browser that started it, mirroring
 // src/api/auth.ts's login_state cookie — prevents an attacker from completing their own
@@ -30,8 +29,6 @@ export function createAuthorizeApp(opts: { fetchImpl?: typeof fetch } = {}) {
   const app = new Hono<{ Bindings: Env }>();
 
   app.get("/privacy", (c) => c.html(PRIVACY_PAGE));
-
-  app.get("/setup", (c) => c.html(setupPage(new URL(c.req.url).origin)));
 
   app.get("/authorize", async (c) => {
     let oauthRequest: AuthRequest;
