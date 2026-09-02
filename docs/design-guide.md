@@ -58,7 +58,7 @@
 
 ## コンポーネント使用パターン
 
-- **ボタン**: `.btn-primary`（主操作）／ `.btn-secondary`（アクセント薄・軽い操作）／ `.btn-plain`（キャンセル等）／ `.btn-danger`（削除確定）。これ以外の配色のボタンを増やさない
+- **ボタン**: `.btn-primary`（主操作）／ `.btn-secondary`（アクセント薄・軽い操作）／ `.btn-plain`（キャンセル等）／ `.btn-danger`（削除確定）。これ以外の配色のボタンを増やさない。記録画面の主操作だけ `.btn-lg`（64px / 20px）を併記して大きくする
 - **カード・リスト行**: `.card` / `.set-row` / `.history-row` / `.weight-row`。行は必ず `--surface` 背景 + `--radius-m` か `--radius-s`
 - **ボトムシート**: `.sheet-overlay` + `.sheet`（下からスライド、角丸は上2つのみ）。画面内モーダルはこの1パターンに統一する
 - **破壊確認**: 必ず `.confirm-overlay` + `.confirm-card`（`ConfirmDialog`）を経由する。中央ダイアログは破壊確認専用とし、他の用途に転用しない（ボトムシートと役割を混ぜない）
