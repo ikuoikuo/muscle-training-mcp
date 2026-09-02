@@ -2,7 +2,7 @@ export type RateLimiter = {
   limit(options: { key: string }): Promise<{ success: boolean }>;
 };
 
-// Authenticated requests key on the user id so one invitee can't starve another;
+// Authenticated requests key on the user id so one user can't starve another;
 // requests without a resolved user (e.g. a pre-auth probe on /mcp) fall back to IP.
 export function rateLimitKey(request: Request, userId?: number): string {
   if (userId != null) return `user:${userId}`;

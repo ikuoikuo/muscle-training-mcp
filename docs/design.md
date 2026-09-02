@@ -22,7 +22,7 @@
 
 | 項目 | 決定 |
 |---|---|
-| 利用形態 | Web 公開・マルチユーザー・**招待制** |
+| 利用形態 | Web 公開・マルチユーザー・**Google アカウントで誰でも無料登録**（FUJ-767 で招待制を撤廃） |
 | インフラ | Cloudflare |
 | 記録項目 | 種目・重量・レップ・セット数**のみ** |
 | v1 機能範囲 | 記録と参照だけ（分析・提案・グラフなし） |
@@ -58,7 +58,7 @@ Worker 自身が **OAuth 2.1 の認可サーバー兼リソースサーバー**�
 ```
 Claude → /mcp が 401（WWW-Authenticate に resource_metadata）
        → Protected Resource Metadata 取得 → 認可サーバーメタデータ取得
-       → /authorize → ブラウザで Google ログイン → 招待リスト照合 → 同意
+       → /authorize → ブラウザで Google ログイン → 同意
        → /token でアクセストークン + リフレッシュトークン
        → /mcp を Authorization: Bearer で利用（リフレッシュで永続）
 ```
@@ -82,11 +82,13 @@ Claude → /mcp が 401（WWW-Authenticate に resource_metadata）
 
 Google ログイン1本。セッションは Cookie（HttpOnly / Secure / SameSite=Lax）。MCP と同じ Google 連携を使い回す。
 
-### 4.3 招待制
+### 4.3 登録の開放（FUJ-767）
 
-Google ログイン直後に `allowed_emails` を照合し、**未招待なら認可を拒否**する。MCP 接続と UI ログインが同じ関門を通るので、招待管理は1か所で済む。
+当初は `allowed_emails` を照合する招待制だったが、FUJ-767 で**撤廃**した。Google ログインを通れば初回でそのままユーザー行が作られ、ユーザー数の上限も設けない。
 
-v1 は管理画面を作らない。`wrangler d1 execute` で直接 INSERT する運用とする。
+これで身元確認は Google の `email_verified` が唯一の関門になる。`fetchGoogleUser` はこれが `true` でなければ必ず例外にすること — 落とすと他人のアドレスを名乗れる。
+
+`allowed_emails` テーブルは参照されなくなったが、破壊的マイグレーションを分けるルール（README）に従い DROP は別マージに回す。
 
 ### 4.4 APIキー
 
@@ -96,7 +98,7 @@ v1 は管理画面を作らない。`wrangler d1 execute` で直接 INSERT す�
 
 ```sql
 users          (id, email UNIQUE, name, created_at)
-allowed_emails (email PK, invited_at)
+allowed_emails (email PK, invited_at)   -- FUJ-767 で未使用。DROP は別マージ
 exercises      (id, user_id NULL, name, aliases JSON, body_part, equipment,
                 measure TEXT NOT NULL DEFAULT 'reps', created_at)
                -- user_id が NULL ならプリセット、値が入っていればそのユーザーの追加種目
@@ -418,7 +420,7 @@ FUJ-669 で確定した画面設計に含まれるため、v1 の対象とする
 
 ## 8. v1 でやらないこと
 
-体重・体脂肪率、RPE / RIR、インターバル、メモ欄、推定1RM・週間ボリューム等の分析、グラフ、次回メニュー提案、オフライン対応 / PWA、lb 対応、既存データ移行、APIキー発行、招待管理画面。
+体重・体脂肪率、RPE / RIR、インターバル、メモ欄、推定1RM・週間ボリューム等の分析、グラフ、次回メニュー提案、オフライン対応 / PWA、lb 対応、既存データ移行、APIキー発行。
 
 （有酸素・時間計測種目は `FUJ-764` で v1 対象に変更済み。§5.2 参照）
 
@@ -439,7 +441,7 @@ FUJ-669 で確定した画面設計に含まれるため、v1 の対象とする
 
 ## 10. 公開前の最小対応（stage 5）
 
-招待制なので軽く済ませる。
+当初は招待制前提で軽く済ませた。FUJ-767 で登録を開放したので、レート制限の前提は README の該当節を参照。
 
 - 簡易レート制限（IP / ユーザー単位）
 - プライバシー表記1ページ（Google ログインでメールアドレスを預かる旨）
@@ -449,8 +451,8 @@ FUJ-669 で確定した画面設計に含まれるため、v1 の対象とする
 
 - 秘密情報（Google OAuth のクライアントシークレット等）は**コミットしない**。`wrangler secret` で管理する
 - D1 の無料枠で当面足りる見込み。逼迫したら FUJ-663 で相談する
-- カスタムコネクタは Free プランでも1つまで使えるため、招待する相手のプランは問わない
+- カスタムコネクタは Free プランでも1つまで使えるため、利用者の Claude のプランは問わない
 - サーバーは公開到達可能である必要がある（Cloudflare Workers なら満たす）
 - コネクタの**登録**は claude.ai / Claude Desktop から行う想定。モバイルアプリから登録できるとは公式に明記されていないため、stage 2 で実機確認する
-- セッションはステートレスな署名トークン（30日有効）で、`sessions` テーブルは持たない（§5 の判断）。取り消し手段は `SESSION_SECRET` のローテーションのみで、招待を取り消してもセッション期限までは有効なままになる
+- セッションはステートレスな署名トークン（30日有効）で、`sessions` テーブルは持たない（§5 の判断）。取り消し手段は `SESSION_SECRET` のローテーションのみで、ユーザー行を削除してもセッション期限までは有効なままになる
 - `secure: true` の Cookie は `wrangler dev` の http では実ブラウザにセットされない（`curl` では通ってしまうため気づきにくい）。stage 4 のローカル確認では https（`wrangler dev --local --https` 等）で確認する

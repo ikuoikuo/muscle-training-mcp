@@ -1,9 +1,10 @@
 import { describe, test, expect, beforeEach } from "vitest";
+import { eq } from "drizzle-orm";
 import { createAuthApp } from "../../src/api/auth";
+import { users } from "../../src/db/schema";
 import { verifySessionToken } from "../../src/session";
 import { testDb } from "../helpers/db";
 import { testEnv, SESSION_SECRET } from "../helpers/env";
-import { allowedEmails } from "../../src/db/schema";
 import type { Db } from "../../src/db/client";
 
 function extractCookie(setCookieHeader: string | null, name: string): string | null {
@@ -45,7 +46,8 @@ describe("GET /google/callback", () => {
     expect(res.status).toBe(400);
   });
 
-  test("rejects an email that is not on the allow list", async () => {
+  // FUJ-767: registration is open, so a first-time email must be signed in, not rejected.
+  test("signs in a first-time email and creates its user row", async () => {
     const app = createAuthApp({
       fetchImpl: async (input) => {
         const url = typeof input === "string" ? input : (input as Request).url;
@@ -54,33 +56,7 @@ describe("GET /google/callback", () => {
         }
         if (url.includes("googleapis.com/oauth2/v3/userinfo")) {
           return new Response(
-            JSON.stringify({ email: "uninvited@example.com", sub: "1", email_verified: true }),
-            { status: 200 },
-          );
-        }
-        throw new Error(`unexpected fetch: ${url}`);
-      },
-    });
-    const res = await app.request(
-      "https://ui.example.com/google/callback?code=abc&state=s1",
-      { headers: { cookie: "login_state=s1" } },
-      testEnv(),
-    );
-    expect(res.status).toBe(403);
-  });
-
-  test("sets a session cookie and redirects home for an invited email", async () => {
-    await db.insert(allowedEmails).values({ email: "invited@example.com" });
-
-    const app = createAuthApp({
-      fetchImpl: async (input) => {
-        const url = typeof input === "string" ? input : (input as Request).url;
-        if (url.includes("oauth2.googleapis.com/token")) {
-          return new Response(JSON.stringify({ access_token: "google-token" }), { status: 200 });
-        }
-        if (url.includes("googleapis.com/oauth2/v3/userinfo")) {
-          return new Response(
-            JSON.stringify({ email: "invited@example.com", sub: "1", email_verified: true }),
+            JSON.stringify({ email: "newcomer@example.com", sub: "1", email_verified: true }),
             { status: 200 },
           );
         }
@@ -99,7 +75,13 @@ describe("GET /google/callback", () => {
     const sessionCookie = extractCookie(res.headers.get("set-cookie"), "session");
     expect(sessionCookie).toBeTruthy();
     const payload = await verifySessionToken(SESSION_SECRET, sessionCookie!);
-    expect(payload.email).toBe("invited@example.com");
+    expect(payload.email).toBe("newcomer@example.com");
+
+    const [created] = await db
+      .select()
+      .from(users)
+      .where(eq(users.email, "newcomer@example.com"));
+    expect(created).toBeTruthy();
   });
 });
 
