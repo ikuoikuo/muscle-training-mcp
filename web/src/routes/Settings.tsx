@@ -56,7 +56,7 @@ function ConnectGuide({ mcpUrl }: { mcpUrl: string }) {
   return (
     <div className="prose">
       <p>
-        Claude をこのサービスに繋ぐと、チャットから「ベンチプレス80kg 5回やった」と話しかけるだけで記録できます。招待制のため、接続できるのは招待済みの Google アカウントのみです。
+        Claude をこのサービスに繋ぐと、チャットから「ベンチプレス80kg 5回やった」と話しかけるだけで記録できます。お使いの Google アカウントでそのまま接続できます。
       </p>
 
       <h2>1. コネクタの URL</h2>
@@ -74,7 +74,7 @@ function ConnectGuide({ mcpUrl }: { mcpUrl: string }) {
           <strong>OAuth Client ID / Client Secret の欄は空のまま</strong>にする（本サーバーが自動発行します）
         </li>
         <li>
-          「接続」を押すと Google ログインに移るので、<strong>招待を受け取った Google アカウント</strong>でログインする
+          「接続」を押すと Google ログインに移るので、<strong>記録に使う Google アカウント</strong>でログインする
         </li>
       </ol>
       <p>無料プランでもカスタムコネクタは1つまで使えるので、プランの変更は不要です。</p>
@@ -94,7 +94,7 @@ function ConnectGuide({ mcpUrl }: { mcpUrl: string }) {
       <h2>うまくいかないとき</h2>
       <ul>
         <li>
-          <strong>「このメールアドレスは招待されていません。」と出る</strong> — Google ログインで使ったアカウントが招待対象と違います。招待を受け取ったアドレスでログインし直してください。
+          <strong>ログインが 403 で止まる</strong> — Google アカウントのメールアドレスが未確認の場合だけ拒否されます。Google 側でアドレスの確認を済ませてからログインし直してください。
         </li>
         <li>
           <strong>スマホのコネクタ一覧に出てこない</strong> — claude.ai と同じアカウントでログインしているか確認し、上記2の手順を claude.ai（ブラウザ）から行ってください。

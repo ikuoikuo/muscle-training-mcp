@@ -62,7 +62,7 @@ describe("fetchGoogleUser", () => {
     ).rejects.toThrow();
   });
 
-  test("throws when email_verified is false (invite-gating must not trust an unverified email)", async () => {
+  test("throws when email_verified is false (open registration must not trust an unverified email)", async () => {
     const fetchImpl = vi.fn(async () =>
       new Response(
         JSON.stringify({ email: "a@example.com", sub: "123", email_verified: false }),

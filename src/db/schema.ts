@@ -17,6 +17,9 @@ export const users = sqliteTable("users", {
   emailUnique: uniqueIndex("users_email_unique").on(table.email),
 }));
 
+// Unused since registration was opened to any Google account (FUJ-767). Kept so this stays a
+// pure code change: per README's destructive-migration rule, the DROP TABLE goes in a separate
+// merge after this one is deployed.
 export const allowedEmails = sqliteTable("allowed_emails", {
   email: text("email").primaryKey(),
   invitedAt: text("invited_at").notNull().default(sql`(current_timestamp)`),

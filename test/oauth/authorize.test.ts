@@ -4,7 +4,6 @@ import type { AuthRequest, ClientInfo, OAuthHelpers } from "@cloudflare/workers-
 import { createAuthorizeApp } from "../../src/oauth/authorize-app";
 import { signState, verifyState } from "../../src/oauth/state";
 import { testDb } from "../helpers/db";
-import { allowedEmails } from "../../src/db/schema";
 import type { Env } from "../../src/env";
 
 const STATE_SECRET = "test-state-secret";
@@ -115,37 +114,8 @@ describe("GET /authorize", () => {
 });
 
 describe("GET /callback", () => {
-  let db: ReturnType<typeof testDb>;
-
   beforeEach(() => {
-    db = testDb();
-  });
-
-  test("rejects an email that is not on the allow list", async () => {
-    const browserNonce = "browser-nonce";
-    const state = await signState(STATE_SECRET, sampleAuthRequest, browserNonce);
-    const app = createAuthorizeApp({
-      fetchImpl: async (input) => {
-        const url = typeof input === "string" ? input : (input as Request).url;
-        if (url.includes("oauth2.googleapis.com/token")) {
-          return new Response(JSON.stringify({ access_token: "google-token" }), { status: 200 });
-        }
-        if (url.includes("googleapis.com/oauth2/v3/userinfo")) {
-          return new Response(
-            JSON.stringify({ email: "uninvited@example.com", sub: "1", email_verified: true }),
-            { status: 200 },
-          );
-        }
-        throw new Error(`unexpected fetch: ${url}`);
-      },
-    });
-
-    const res = await app.request(
-      `https://mcp.example.com/callback?code=abc&state=${encodeURIComponent(state)}`,
-      { headers: { cookie: `login_state=${browserNonce}` } },
-      baseEnv(fakeOAuthHelpers()),
-    );
-    expect(res.status).toBe(403);
+    testDb();
   });
 
   test("rejects a callback whose login_state cookie doesn't match the signed state (login CSRF)", async () => {
@@ -180,9 +150,8 @@ describe("GET /callback", () => {
     expect(res.status).toBe(400);
   });
 
-  test("completes authorization for an invited email", async () => {
-    await db.insert(allowedEmails).values({ email: "invited@example.com" });
-
+  // FUJ-767: registration is open, so a first-time email must be authorized, not rejected.
+  test("completes authorization for a first-time email", async () => {
     const browserNonce = "browser-nonce";
     const state = await signState(STATE_SECRET, sampleAuthRequest, browserNonce);
     let capturedProps: unknown;
@@ -194,7 +163,7 @@ describe("GET /callback", () => {
         }
         if (url.includes("googleapis.com/oauth2/v3/userinfo")) {
           return new Response(
-            JSON.stringify({ email: "invited@example.com", sub: "1", email_verified: true }),
+            JSON.stringify({ email: "newcomer@example.com", sub: "1", email_verified: true }),
             { status: 200 },
           );
         }
@@ -218,7 +187,7 @@ describe("GET /callback", () => {
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe("https://client.example.com/callback?code=abc");
     expect(capturedProps).toMatchObject({
-      email: "invited@example.com",
+      email: "newcomer@example.com",
       scope: ["workouts:read", "workouts:write"],
     });
   });

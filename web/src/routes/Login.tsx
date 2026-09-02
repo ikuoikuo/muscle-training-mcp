@@ -15,9 +15,9 @@ export function Login() {
         Google でログイン
       </a>
       <div style={{ textAlign: "center", fontSize: 11, color: "var(--text-3)", lineHeight: 1.6 }}>
-        招待制サービスです。
+        Google アカウントがあれば無料で使えます。
         <br />
-        招待されたメールアドレスでのみ利用できます。
+        初回ログインでそのままアカウントが作られます。
       </div>
     </div>
   );

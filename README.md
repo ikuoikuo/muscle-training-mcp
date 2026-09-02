@@ -4,7 +4,7 @@
 
 - リモート MCP サーバー（Streamable HTTP）を Cloudflare Workers 上で提供し、Claude のカスタムコネクタとして接続する
 - 同じ Worker から スマホファーストの Web UI も配信する
-- 招待制・マルチユーザー
+- マルチユーザー。Google アカウントがあれば誰でも無料で登録できる（登録制限なし）
 
 ## スタック
 
@@ -51,11 +51,11 @@ Cloudflare の Rate Limiting binding（`wrangler.toml` の `[[unsafe.bindings]]`
 | `RATE_LIMITER_IP` | 全ルート（`/mcp` の未認証リクエストを含む） | IP | 60秒に60回 | `src/index.ts` の default export（`OAuthProvider` インスタンスを薄くラップ） |
 | `RATE_LIMITER_REGISTER` | `POST /oauth/register` | IP | 60秒に2回 | `src/index.ts` の default export |
 
-`OAuthProvider` は未認証・無効トークンの `/mcp` リクエストを自前で 401 にして `apiHandler` を呼ばないため、`RATE_LIMITER`（ユーザー単位）だけでは未認証の連打が一切カウントされません。そこで `OAuthProvider` インスタンスの `fetch` を薄いラッパーで包み、外側で IP 単位の粗い制限（`RATE_LIMITER_IP`）をかけています。ラッパーは `/.well-known/*`・`/oauth/token`・`/oauth/register`・`/authorize`・`/callback`・SPA 配信もすべて経由するので、内側のユーザー単位の制限とは別バジェットにしています（招待者Aが使いすぎても招待者Bに影響しない分離を維持するため）。
+`OAuthProvider` は未認証・無効トークンの `/mcp` リクエストを自前で 401 にして `apiHandler` を呼ばないため、`RATE_LIMITER`（ユーザー単位）だけでは未認証の連打が一切カウントされません。そこで `OAuthProvider` インスタンスの `fetch` を薄いラッパーで包み、外側で IP 単位の粗い制限（`RATE_LIMITER_IP`）をかけています。ラッパーは `/.well-known/*`・`/oauth/token`・`/oauth/register`・`/authorize`・`/callback`・SPA 配信もすべて経由するので、内側のユーザー単位の制限とは別バジェットにしています（利用者Aが使いすぎても利用者Bに影響しない分離を維持するため）。
 
 `POST /oauth/register`（動的クライアント登録、RFC 7591）はログイン前のためユーザー単位のキーが作れず、正規のクライアントも一生に数回しか叩かないエンドポイントなので、`RATE_LIMITER_IP` よりさらに絞った専用の binding を用意しています。Rate Limiting binding の `period` は 10 か 60 秒しか選べない（本物の1時間ウィンドウは作れない）ため、"1時間に数回程度" は 60秒あたりの上限を低くすることで近似しています。
 
-IP ベースの限界（CGNAT / VPN / 社内LAN で複数人が1つのIPに見える、IPv6 はアドレスを替えられる等）は認識のうえ、招待制・利用者1名という前提で「1箇所からの単純な連打を止める安価な下限」として割り切っています。
+IP ベースの限界（CGNAT / VPN / 社内LAN で複数人が1つのIPに見える、IPv6 はアドレスを替えられる等）は認識のうえ、「1箇所からの単純な連打を止める安価な下限」として割り切っています。誰でも登録できる（FUJ-767）ので招待制の頃より前提は緩くなりましたが、D1 / Workers の無料枠を食い潰す規模の悪用が実際に来たら、ここではなく総ユーザー数の上限で対処します。
 
 ### プライバシー表記
 
@@ -105,13 +105,6 @@ npx wrangler deploy
 
 `deploy` はマイグレーションを当ててから Worker を差し替えます。カラム削除・リネームのような後方非互換な変更を1回のマージでやると、旧コードが新スキーマを見る一瞬が生まれます。その手の変更は「追加 → コード切り替え → 削除」に分けて別々のマージにしてください。
 
-### 招待メールアドレスの追加
-
-```sh
-wrangler d1 execute muscle-training-mcp --remote \
-  --command "INSERT INTO allowed_emails (email) VALUES ('user@example.com');"
-```
-
 ### ユーザーデータの削除
 
 依頼を受けたら、対象ユーザーの記録・ユーザー追加種目・ユーザー行をこの順で削除します（`workout_sets` / `exercises` が `users.id` を参照しているため、先に外側から消します）。
@@ -125,12 +118,7 @@ wrangler d1 execute muscle-training-mcp --remote \
   --command "DELETE FROM users WHERE email = 'user@example.com';"
 ```
 
-招待自体も取り消す場合は、続けて `allowed_emails` からも削除します。
-
-```sh
-wrangler d1 execute muscle-training-mcp --remote \
-  --command "DELETE FROM allowed_emails WHERE email = 'user@example.com';"
-```
+削除後も本人が Google でログインし直せば、新しいユーザー行が作られて再開できます（登録は開放されているため — FUJ-767）。
 
 ### カスタムコネクタの登録手順
 

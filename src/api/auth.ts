@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import type { Env } from "../env";
 import { createDb } from "../db/client";
-import { findOrCreateUser, isEmailInvited } from "../domain/users";
+import { findOrCreateUser } from "../domain/users";
 import { buildGoogleAuthorizeUrl, exchangeGoogleCode, fetchGoogleUser } from "../oauth/google";
 import {
   createSessionToken,
@@ -64,10 +64,6 @@ export function createAuthApp(opts: { fetchImpl?: typeof fetch } = {}) {
     const googleUser = await fetchGoogleUser(accessToken, fetchImpl);
 
     const db = createDb(c.env.DB);
-    if (!(await isEmailInvited(db, googleUser.email))) {
-      return c.text("このメールアドレスは招待されていません。", 403);
-    }
-
     const user = await findOrCreateUser(db, googleUser.email);
     const token = await createSessionToken(c.env.SESSION_SECRET, {
       userId: user.id,

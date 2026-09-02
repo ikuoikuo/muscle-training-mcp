@@ -23,6 +23,9 @@ describe("GET /privacy", () => {
 
     expect(body).not.toMatch(/[\w.+-]+@[\w-]+\.[\w.-]+/);
     expect(body).not.toMatch(/未確定|TODO|プレースホルダ/);
-    expect(body).toContain("招待をお受け取りになった連絡経路");
+    // FUJ-767: 招待制を外したので「招待経路で連絡」は成立しない。Google 同意画面の
+    // サポート連絡先（本番公開に必須）に振る文言であることを固定する。
+    expect(body).toContain("Google 同意画面に表示されるサポート連絡先");
+    expect(body).not.toContain("招待");
   });
 });

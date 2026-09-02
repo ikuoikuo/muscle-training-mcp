@@ -4,7 +4,7 @@ import { AuthorizationError, type AuthRequest } from "@cloudflare/workers-oauth-
 import type { Env } from "../env";
 import { SUPPORTED_SCOPES, type SupportedScope } from "../env";
 import { createDb } from "../db/client";
-import { findOrCreateUser, isEmailInvited } from "../domain/users";
+import { findOrCreateUser } from "../domain/users";
 import { signState, verifyState } from "./state";
 import { buildGoogleAuthorizeUrl, exchangeGoogleCode, fetchGoogleUser } from "./google";
 import { PRIVACY_PAGE } from "../privacy-page";
@@ -104,10 +104,6 @@ export function createAuthorizeApp(opts: { fetchImpl?: typeof fetch } = {}) {
     const googleUser = await fetchGoogleUser(accessToken, fetchImpl);
 
     const db = createDb(c.env.DB);
-    if (!(await isEmailInvited(db, googleUser.email))) {
-      return c.text("このメールアドレスは招待されていません。", 403);
-    }
-
     const grantedScope = grantedScopeFor(authRequest.scope);
     if (grantedScope.length === 0) {
       return c.text("Requested scope is not supported", 400);
