@@ -43,7 +43,7 @@ describe("getExerciseHistory", () => {
 
     expect(result.status).toBe("resolved");
     if (result.status === "resolved") {
-      expect(result.bestAtWeight?.maxReps).toBe(1);
+      expect(result.bestAtWeight?.best).toBe(1);
       expect(result.bestAtWeight?.lastPerformedOn).toBe("2026-08-17");
     }
   });
@@ -94,7 +94,7 @@ describe("getExerciseHistory", () => {
 
     expect(result.status).toBe("resolved");
     if (result.status === "resolved") {
-      expect(result.bestAtWeight?.maxReps).toBe(5);
+      expect(result.bestAtWeight?.best).toBe(5);
     }
   });
 
@@ -153,7 +153,7 @@ describe("getExerciseHistory", () => {
     expect(result.status).toBe("resolved");
     if (result.status === "resolved") {
       expect(result.bestAtWeight?.weightKg).toBeNull();
-      expect(result.bestAtWeight?.maxReps).toBe(10);
+      expect(result.bestAtWeight?.best).toBe(10);
       expect(result.entries).toHaveLength(2);
       expect(result.entries.every((e) => e.weightKg === null)).toBe(true);
     }

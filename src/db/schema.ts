@@ -8,6 +8,8 @@ import {
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 
+export type Measure = "reps" | "duration";
+
 export const users = sqliteTable("users", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   email: text("email").notNull(),
@@ -29,6 +31,9 @@ export const exercises = sqliteTable("exercises", {
   aliases: text("aliases", { mode: "json" }).notNull().$type<string[]>(),
   bodyPart: text("body_part").notNull(),
   equipment: text("equipment"),
+  // "reps" counts repetitions, "duration" counts seconds held/performed (docs/design.md §5.2).
+  // Added with a default so the ALTER TABLE in 0003 leaves every existing row on "reps".
+  measure: text("measure").notNull().default("reps").$type<Measure>(),
   createdAt: text("created_at").notNull().default(sql`(current_timestamp)`),
 });
 
@@ -39,6 +44,9 @@ export const workoutSets = sqliteTable("workout_sets", {
   performedOn: text("performed_on").notNull(),
   weightKg: real("weight_kg"),
   reps: integer("reps").notNull(),
+  // Set only for exercises whose measure is "duration"; NULL for "reps" exercises. Duration
+  // sets still carry reps = 1 (one hold), so reps stays NOT NULL (docs/design.md §5.2).
+  durationSec: integer("duration_sec"),
   setIndex: integer("set_index").notNull(),
   createdAt: text("created_at").notNull().default(sql`(current_timestamp)`),
 }, (table) => ({

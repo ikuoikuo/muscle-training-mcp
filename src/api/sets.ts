@@ -2,7 +2,14 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import type { Env } from "../env";
 import { createDb } from "../db/client";
-import { logSets, deleteSet, updateSet, getRecentWorkouts, type UpdateSetInput } from "../domain/workouts";
+import {
+  logSets,
+  deleteSet,
+  updateSet,
+  getRecentWorkouts,
+  describeSetValueError,
+  type UpdateSetInput,
+} from "../domain/workouts";
 import { requireSession, type SessionUser } from "./middleware";
 import { attachExerciseNames, serializeExercise } from "./serialize";
 import { logSetsBodySchema, updateSetBodySchema } from "../schemas";
@@ -32,11 +39,15 @@ export function createSetsApp() {
       exercise: body.exercise,
       weightKg: body.weightKg ?? null,
       reps: body.reps,
+      durationSec: body.durationSec,
       sets: body.sets,
       performedOn: body.performedOn,
     });
 
     if (result.status === "not_found") return c.json({ status: "not_found" }, 404);
+    if (result.status === "weight_not_allowed" || result.status === "measure_mismatch") {
+      return c.json({ error: describeSetValueError(result) }, 400);
+    }
     if (result.status === "ambiguous") {
       return c.json(
         { status: "ambiguous", candidates: result.candidates.map(serializeExercise) },
@@ -62,6 +73,7 @@ export function createSetsApp() {
       userId,
       setId,
       reps: body.reps,
+      durationSec: body.durationSec,
       performedOn: body.performedOn,
       exercise: body.exercise,
     };
@@ -77,6 +89,9 @@ export function createSetsApp() {
     if (result.status === "no_fields") return c.json({ error: "no fields to update" }, 400);
     if (result.status === "exercise_not_found") {
       return c.json({ error: `exercise not found: ${body.exercise}` }, 400);
+    }
+    if (result.status === "weight_not_allowed" || result.status === "measure_mismatch") {
+      return c.json({ error: describeSetValueError(result) }, 400);
     }
     if (result.status === "ambiguous") return ambiguousResponse(c, result.candidates);
     return c.json(result, 200);

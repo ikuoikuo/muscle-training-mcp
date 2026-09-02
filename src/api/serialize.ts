@@ -8,6 +8,7 @@ export function serializeExercise(e: ExerciseRecord) {
     aliases: e.aliases,
     bodyPart: e.bodyPart,
     equipment: e.equipment,
+    measure: e.measure,
     isCustom: e.userId !== null,
   };
 }
@@ -17,6 +18,7 @@ type WorkoutEntry = {
   exerciseId: number;
   weightKg: number | null;
   reps: number;
+  durationSec: number | null;
   setIndex: number;
 };
 type WorkoutDay = { performedOn: string; entries: WorkoutEntry[] };
@@ -35,6 +37,7 @@ export async function attachExerciseNames(db: Db, days: WorkoutDay[]) {
       equipment: byId.get(e.exerciseId)?.equipment ?? null,
       weightKg: e.weightKg,
       reps: e.reps,
+      durationSec: e.durationSec,
       setIndex: e.setIndex,
     })),
   }));

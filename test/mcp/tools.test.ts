@@ -134,7 +134,7 @@ describe("MCP tools boundary", () => {
       { exercise: "ベンチ", weight_kg: 100 },
     );
     const payload = JSON.parse(body.result!.content[0].text);
-    expect(payload.bestAtWeight.maxReps).toBe(1);
+    expect(payload.bestAtWeight.best).toBe(1);
   });
 
   test('logging "懸垂10回" with weight_kg omitted records a bodyweight set', async () => {
@@ -150,7 +150,7 @@ describe("MCP tools boundary", () => {
     expect(payload).toMatchObject({
       status: "logged",
       exerciseName: "チンニング",
-      bestReps: { value: 10, isNewBest: true },
+      best: { measure: "reps", value: 10, isNewBest: true },
     });
   });
 
@@ -182,7 +182,7 @@ describe("MCP tools boundary", () => {
     );
     const payload = JSON.parse(body.result!.content[0].text);
     expect(payload.bestAtWeight.weightKg).toBeNull();
-    expect(payload.bestAtWeight.maxReps).toBe(10);
+    expect(payload.bestAtWeight.best).toBe(10);
   });
 
   test("get_recent_workouts entries include exerciseName", async () => {
@@ -685,5 +685,44 @@ describe("MCP tools boundary", () => {
     });
     const payload = JSON.parse(body.result!.content[0].text);
     expect(payload.status).toBe("ambiguous");
+  });
+
+  test("log_sets records a timed preset in seconds and rejects reps for it (FUJ-764)", async () => {
+    const ok = await callTool(db, authInfoWith(userId, ["workouts:write"]), "log_sets", {
+      exercise: "プランク",
+      duration_sec: 60,
+    });
+    expect(ok.body.result?.isError).toBeFalsy();
+    expect(JSON.parse(ok.body.result!.content[0].text)).toMatchObject({
+      status: "logged",
+      exerciseName: "プランク",
+      best: { measure: "duration", value: 60, isNewBest: true },
+    });
+
+    const wrong = await callTool(db, authInfoWith(userId, ["workouts:write"]), "log_sets", {
+      exercise: "プランク",
+      reps: 10,
+    });
+    expect(wrong.body.result?.isError).toBe(true);
+    expect(wrong.body.result?.content[0].text).toContain("measured in seconds");
+
+    // Exactly one of reps / duration_sec — rejected by the input schema, so it never reaches the
+    // handler and surfaces as a JSON-RPC error instead of isError.
+    const both = await callTool(db, authInfoWith(userId, ["workouts:write"]), "log_sets", {
+      exercise: "プランク",
+      reps: 10,
+      duration_sec: 60,
+    });
+    expect(both.body.error ?? both.body.result?.isError).toBeTruthy();
+  });
+
+  test("log_sets rejects a negative weight_kg on a non-bodyweight exercise (FUJ-764)", async () => {
+    const { body } = await callTool(db, authInfoWith(userId, ["workouts:write"]), "log_sets", {
+      exercise: "ベンチ",
+      weight_kg: -20,
+      reps: 5,
+    });
+    expect(body.result?.isError).toBe(true);
+    expect(body.result?.content[0].text).toContain("bodyweight exercises");
   });
 });

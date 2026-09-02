@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { Env } from "../env";
+import type { Measure } from "../db/schema";
 import { createDb } from "../db/client";
 import { listExercises, createUserExercise, type ExerciseRecord } from "../domain/exercises";
 import {
@@ -37,9 +38,13 @@ export function createExercisesApp() {
       bodyPart?: string;
       aliases?: string[];
       equipment?: string;
+      measure?: Measure;
     }>();
     if (!body.name || !body.bodyPart) {
       return c.json({ error: "name and bodyPart are required" }, 400);
+    }
+    if (body.measure !== undefined && body.measure !== "reps" && body.measure !== "duration") {
+      return c.json({ error: 'measure must be "reps" or "duration"' }, 400);
     }
 
     const result = await createUserExercise(createDb(c.env.DB), {
@@ -48,6 +53,7 @@ export function createExercisesApp() {
       aliases: body.aliases,
       bodyPart: body.bodyPart,
       equipment: body.equipment,
+      measure: body.measure,
     });
 
     if (result.status === "duplicate") {

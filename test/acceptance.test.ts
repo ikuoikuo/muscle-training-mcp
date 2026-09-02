@@ -47,7 +47,7 @@ describe("v1 acceptance conditions", () => {
     });
     expect(history.status).toBe("resolved");
     if (history.status === "resolved") {
-      expect(history.bestAtWeight?.maxReps).toBe(1);
+      expect(history.bestAtWeight?.best).toBe(1);
     }
   });
 });

@@ -7,29 +7,39 @@ import {
   getRecentWorkouts,
   deleteSet,
   updateSet,
+  describeSetValueError,
   type UpdateSetInput,
 } from "../domain/workouts";
 import { listExercises, createUserExercise, deleteUserExercise } from "../domain/exercises";
 import { attachExerciseNames, serializeExercise } from "../api/serialize";
 import type { SupportedScope } from "../env";
 import {
+  durationSecSchema,
   exerciseNameSchema,
+  hasExactlyOneOfRepsOrDuration,
   nullableWeightKgSchema,
   performedOnSchema,
   repsSchema,
   setsCountSchema,
   weightKgSchema,
+  REPS_OR_DURATION_MESSAGE,
 } from "../schemas";
 
-export const logSetsInputSchema = z.object({
-  exercise: exerciseNameSchema,
-  // Omit (or pass null) to record a bodyweight set — weight_kg is stored as NULL, never 0
-  // (docs/design.md §5.1).
-  weight_kg: nullableWeightKgSchema,
-  reps: repsSchema,
-  sets: setsCountSchema,
-  performed_on: performedOnSchema,
-});
+export const logSetsInputSchema = z
+  .object({
+    exercise: exerciseNameSchema,
+    // Omit (or pass null) to record a bodyweight set — weight_kg is stored as NULL, never 0
+    // (docs/design.md §5.1). A negative value is an assist weight (§5.1).
+    weight_kg: nullableWeightKgSchema,
+    // Exactly one of reps / duration_sec, matching the exercise's measure (docs/design.md §5.2).
+    reps: repsSchema.optional(),
+    duration_sec: durationSecSchema.optional(),
+    sets: setsCountSchema,
+    performed_on: performedOnSchema,
+  })
+  .refine((v) => hasExactlyOneOfRepsOrDuration(v.reps, v.duration_sec), {
+    message: REPS_OR_DURATION_MESSAGE,
+  });
 
 export const getExerciseHistoryInputSchema = z.object({
   exercise: exerciseNameSchema,
@@ -52,6 +62,8 @@ export const createExerciseInputSchema = z.object({
   aliases: z.array(z.string().min(1)).optional(),
   // e.g. "bodyweight" for a bodyweight exercise (docs/design.md §5.1).
   equipment: z.string().min(1).optional(),
+  // "duration" for an exercise counted in seconds instead of reps (docs/design.md §5.2).
+  measure: z.enum(["reps", "duration"]).optional(),
 });
 
 export const deleteExerciseInputSchema = z
@@ -76,6 +88,9 @@ export const updateSetInputSchema = z
     // Omit to leave weight unchanged; pass null to switch to bodyweight (docs/design.md §5.1).
     weight_kg: nullableWeightKgSchema,
     reps: z.number().int().min(1).optional(),
+    // Same omit-to-leave-unchanged rule as weight_kg. Only valid on a timed exercise, where it
+    // replaces reps (docs/design.md §5.2).
+    duration_sec: z.number().int().min(1).max(86400).optional(),
     // Only applied as a new value when set_id is given. When targeting by target_exercise
     // instead, this locates which day to target (defaults to the exercise's latest logged day)
     // and cannot also be used to move the set to a different day in the same call.
@@ -142,7 +157,12 @@ export function registerTools(server: McpServer, db: Db, authInfo: AuthInfo | un
     {
       title: "Log workout sets",
       description:
-        "Records one or more sets of an exercise (weight in kg and reps) for the authenticated user.",
+        "Records one or more sets of an exercise for the authenticated user. Pass reps for a " +
+        "normal exercise and duration_sec (seconds) for a timed one such as プランク or " +
+        "ランニング — exactly one of the two, matching the exercise's measure (from " +
+        "list_exercises). On an assisted machine, record the assist weight as a NEGATIVE " +
+        "weight_kg (20kg of assistance is weight_kg: -20); omit weight_kg entirely for a plain " +
+        "bodyweight set.",
       inputSchema: logSetsInputSchema,
     },
     async (args) => {
@@ -156,12 +176,16 @@ export function registerTools(server: McpServer, db: Db, authInfo: AuthInfo | un
         exercise: args.exercise,
         weightKg: args.weight_kg ?? null,
         reps: args.reps,
+        durationSec: args.duration_sec,
         sets: args.sets,
         performedOn: args.performed_on,
       });
 
       if (result.status === "not_found") {
         return errorResult(`exercise not found: ${args.exercise}`);
+      }
+      if (result.status === "weight_not_allowed" || result.status === "measure_mismatch") {
+        return errorResult(describeSetValueError(result));
       }
       if (result.status === "ambiguous") {
         return textResult({
@@ -173,7 +197,7 @@ export function registerTools(server: McpServer, db: Db, authInfo: AuthInfo | un
         status: "logged",
         exerciseName: result.exerciseName,
         setsInserted: result.setsInserted,
-        bestReps: result.bestReps,
+        best: result.best,
       });
     },
   );
@@ -183,7 +207,9 @@ export function registerTools(server: McpServer, db: Db, authInfo: AuthInfo | un
     {
       title: "Get exercise history",
       description:
-        "Returns recent sets logged for an exercise, optionally filtered to a specific weight.",
+        "Returns recent sets logged for an exercise, optionally filtered to a specific weight " +
+        "(including a negative assist weight, e.g. weight_kg: -20 for the 20kg-assist records " +
+        "only). Entries carry duration_sec for timed exercises.",
       inputSchema: getExerciseHistoryInputSchema,
     },
     async (args) => {
@@ -222,7 +248,8 @@ export function registerTools(server: McpServer, db: Db, authInfo: AuthInfo | un
     {
       title: "Get recent workouts",
       description:
-        "Returns the sets logged over the last N days (default 7), grouped by day.",
+        "Returns the sets logged over the last N days (default 7), grouped by day. Entries " +
+        "carry duration_sec for timed exercises.",
       inputSchema: getRecentWorkoutsInputSchema,
     },
     async (args) => {
@@ -266,7 +293,8 @@ export function registerTools(server: McpServer, db: Db, authInfo: AuthInfo | un
       description:
         "Adds a new exercise (name, body part, optional aliases/equipment) to the authenticated " +
         "user's exercise list. Present the exercise details to the user for confirmation before " +
-        "calling this tool. Pass equipment: \"bodyweight\" for a bodyweight exercise.",
+        "calling this tool. Pass equipment: \"bodyweight\" for a bodyweight exercise, and " +
+        "measure: \"duration\" for one counted in seconds instead of reps (plank, running).",
       inputSchema: createExerciseInputSchema,
     },
     async (args) => {
@@ -281,6 +309,7 @@ export function registerTools(server: McpServer, db: Db, authInfo: AuthInfo | un
         bodyPart: args.body_part,
         aliases: args.aliases,
         equipment: args.equipment,
+        measure: args.measure,
       });
 
       if (result.status === "duplicate") {
@@ -358,7 +387,8 @@ export function registerTools(server: McpServer, db: Db, authInfo: AuthInfo | un
         "exercise's latest logged day) and set_index (default: the last set of that day). If " +
         "target_exercise matches more than one exercise, nothing is changed and candidates are " +
         "returned instead. Omit a field to leave it unchanged; pass weight_kg: null explicitly " +
-        "to change the set to bodyweight. `exercise` changes the set to a different exercise — " +
+        "to change the set to bodyweight, or a negative weight_kg for an assist weight. Use " +
+        "duration_sec (not reps) on a timed exercise. `exercise` changes the set to a different exercise — " +
         "it is separate from target_exercise, which only locates the set to edit. Present the " +
         "resolved set and the intended change to the user for confirmation before calling this " +
         "tool.",
@@ -376,6 +406,7 @@ export function registerTools(server: McpServer, db: Db, authInfo: AuthInfo | un
         targetExercise: args.target_exercise,
         setIndex: args.set_index,
         reps: args.reps,
+        durationSec: args.duration_sec,
         performedOn: args.performed_on,
         exercise: args.exercise,
       };
@@ -392,11 +423,15 @@ export function registerTools(server: McpServer, db: Db, authInfo: AuthInfo | un
       }
       if (result.status === "no_fields") {
         return errorResult(
-          "no fields to update: pass at least one of weight_kg, reps, performed_on, exercise",
+          "no fields to update: pass at least one of weight_kg, reps, duration_sec, " +
+            "performed_on, exercise",
         );
       }
       if (result.status === "exercise_not_found") {
         return errorResult(`exercise not found: ${args.exercise}`);
+      }
+      if (result.status === "weight_not_allowed" || result.status === "measure_mismatch") {
+        return errorResult(describeSetValueError(result));
       }
       if (result.status === "ambiguous") {
         return textResult({
@@ -410,6 +445,7 @@ export function registerTools(server: McpServer, db: Db, authInfo: AuthInfo | un
         exerciseName: result.exerciseName,
         weightKg: result.weightKg,
         reps: result.reps,
+        durationSec: result.durationSec,
         performedOn: result.performedOn,
         setIndex: result.setIndex,
       });
@@ -473,6 +509,7 @@ export function registerTools(server: McpServer, db: Db, authInfo: AuthInfo | un
         exerciseName: result.exerciseName,
         weightKg: result.weightKg,
         reps: result.reps,
+        durationSec: result.durationSec,
         performedOn: result.performedOn,
         setIndex: result.setIndex,
       });

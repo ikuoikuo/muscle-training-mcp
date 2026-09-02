@@ -1,8 +1,10 @@
 export type ExercisePreset = {
   name: string;
   aliases: string[];
-  bodyPart: "chest" | "back" | "shoulder" | "arm" | "leg" | "core";
+  bodyPart: "chest" | "back" | "shoulder" | "arm" | "leg" | "core" | "cardio";
   equipment: string;
+  // Omitted means "reps" — only the timed exercises below need to say so (docs/design.md §5.2).
+  measure?: "reps" | "duration";
 };
 
 export const exercisePresets: ExercisePreset[] = [
@@ -331,5 +333,42 @@ export const exercisePresets: ExercisePreset[] = [
     aliases: ["russian twist", "ロシアンツイスト（体幹）"],
     bodyPart: "core",
     equipment: "bodyweight",
+  },
+
+  // 時間計測種目（FUJ-764 で v1 に追加。docs/design.md §5.2）
+  {
+    name: "プランク",
+    aliases: ["plank", "フロントプランク"],
+    bodyPart: "core",
+    equipment: "bodyweight",
+    measure: "duration",
+  },
+  {
+    name: "サイドプランク",
+    aliases: ["side plank", "サイドプランク（体幹）"],
+    bodyPart: "core",
+    equipment: "bodyweight",
+    measure: "duration",
+  },
+  {
+    name: "ランニング",
+    aliases: ["ラン", "running", "ジョギング", "jog"],
+    bodyPart: "cardio",
+    equipment: "bodyweight",
+    measure: "duration",
+  },
+  {
+    name: "ウォーキング",
+    aliases: ["walking", "歩く"],
+    bodyPart: "cardio",
+    equipment: "bodyweight",
+    measure: "duration",
+  },
+  {
+    name: "エアロバイク",
+    aliases: ["バイク", "exercise bike", "エアロバイク（有酸素）"],
+    bodyPart: "cardio",
+    equipment: "machine",
+    measure: "duration",
   },
 ];

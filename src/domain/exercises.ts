@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { exercises, workoutSets } from "../db/schema";
+import { exercises, workoutSets, type Measure } from "../db/schema";
 import { normalizeExerciseName } from "./normalize";
 
 export type ExerciseRecord = typeof exercises.$inferSelect;
@@ -97,6 +97,8 @@ export type CreateUserExerciseInput = {
   aliases?: string[];
   bodyPart: string;
   equipment?: string;
+  // Defaults to "reps"; "duration" makes it a timed exercise (docs/design.md §5.2).
+  measure?: Measure;
 };
 
 export type CreateUserExerciseResult =
@@ -124,6 +126,7 @@ export async function createUserExercise(
       aliases: input.aliases ?? [],
       bodyPart: input.bodyPart,
       equipment: input.equipment,
+      measure: input.measure ?? "reps",
     })
     .returning();
   return { status: "created", exercise: created };

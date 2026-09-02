@@ -115,7 +115,7 @@ describe("exercises API", () => {
     );
     expect(res.status).toBe(200);
     const body = (await res.json()) as any;
-    expect(body.bestAtWeight).toMatchObject({ weightKg: 100, maxReps: 3 });
+    expect(body.bestAtWeight).toMatchObject({ weightKg: 100, best: 3 });
   });
 
   test("GET /last-value returns the most recently logged weight and reps", async () => {
@@ -179,7 +179,7 @@ describe("exercises API", () => {
     );
     expect(res.status).toBe(200);
     const body = (await res.json()) as any;
-    expect(body.bestAtWeight).toMatchObject({ weightKg: null, maxReps: 10 });
+    expect(body.bestAtWeight).toMatchObject({ weightKg: null, best: 10 });
     expect(body.entries).toHaveLength(2);
     expect(body.entries.every((e: any) => e.weightKg === null)).toBe(true);
   });
@@ -208,7 +208,7 @@ describe("exercises API", () => {
     );
     expect(res.status).toBe(200);
     const body = (await res.json()) as any;
-    expect(body.bestAtWeight).toMatchObject({ weightKg: null, maxReps: 9 });
+    expect(body.bestAtWeight).toMatchObject({ weightKg: null, best: 9 });
   });
 
   test("GET /last-value returns weightKg: null for a bodyweight exercise's last set", async () => {

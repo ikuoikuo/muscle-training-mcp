@@ -162,7 +162,7 @@ describe("logSets", () => {
 
     expect(result.status).toBe("logged");
     if (result.status === "logged") {
-      expect(result.bestReps).toEqual({ value: 10, isNewBest: true });
+      expect(result.best).toEqual({ measure: "reps", value: 10, isNewBest: true });
     }
 
     const rows = await db
@@ -174,7 +174,7 @@ describe("logSets", () => {
     expect(rows[0].reps).toBe(10);
   });
 
-  test("tracks bestReps across bodyweight sessions without conflating them with 0kg sets", async () => {
+  test("tracks the best across bodyweight sessions without conflating them with 0kg sets", async () => {
     await db.insert(exercises).values({
       userId: null,
       name: "テスト懸垂",
@@ -201,7 +201,7 @@ describe("logSets", () => {
     });
     expect(zeroKgResult.status).toBe("logged");
     if (zeroKgResult.status === "logged") {
-      expect(zeroKgResult.bestReps).toEqual({ value: 20, isNewBest: true });
+      expect(zeroKgResult.best).toEqual({ measure: "reps", value: 20, isNewBest: true });
     }
 
     const bodyweightResult = await logSets(db, {
@@ -214,7 +214,7 @@ describe("logSets", () => {
 
     expect(bodyweightResult.status).toBe("logged");
     if (bodyweightResult.status === "logged") {
-      expect(bodyweightResult.bestReps).toEqual({ value: 12, isNewBest: true });
+      expect(bodyweightResult.best).toEqual({ measure: "reps", value: 12, isNewBest: true });
     }
 
     const rows = await db
