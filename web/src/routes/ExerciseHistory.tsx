@@ -3,28 +3,32 @@ import { useNavigate, useParams } from "react-router-dom";
 import { getExerciseHistory } from "../api";
 import { BottomTabBar } from "../components/BottomTabBar";
 import { PullToRefresh } from "../components/PullToRefresh";
-import { formatDateJst, formatWeight } from "../format";
+import { formatDateJst, formatDuration, formatWeight } from "../format";
 import type { HistoryEntry } from "../types";
 
 type WeightGroup = {
   weightKg: number | null;
-  maxReps: number;
+  isDuration: boolean;
+  bestValue: number;
   lastPerformedOn: string;
 };
 
 function groupByWeight(entries: HistoryEntry[]): WeightGroup[] {
   const map = new Map<string, WeightGroup>();
   for (const entry of entries) {
+    const isDuration = entry.durationSec !== null;
+    const value = isDuration ? (entry.durationSec as number) : entry.reps;
     const key = entry.weightKg === null ? "bodyweight" : String(entry.weightKg);
     const existing = map.get(key);
     if (existing) {
-      existing.maxReps = Math.max(existing.maxReps, entry.reps);
+      existing.bestValue = Math.max(existing.bestValue, value);
       if (entry.performedOn > existing.lastPerformedOn) existing.lastPerformedOn = entry.performedOn;
     } else {
-      map.set(key, { weightKg: entry.weightKg, maxReps: entry.reps, lastPerformedOn: entry.performedOn });
+      map.set(key, { weightKg: entry.weightKg, isDuration, bestValue: value, lastPerformedOn: entry.performedOn });
     }
   }
-  return Array.from(map.values()).sort((a, b) => (b.weightKg ?? -1) - (a.weightKg ?? -1));
+  // weight_kg は補助（負）→体重（NULL≒0）→加重（正）の連続軸（docs/design.md §5.1）。
+  return Array.from(map.values()).sort((a, b) => (b.weightKg ?? 0) - (a.weightKg ?? 0));
 }
 
 function findRecentWeight(entries: HistoryEntry[]): number | null | undefined {
@@ -80,7 +84,9 @@ export function ExerciseHistory() {
                 {isRecent && <span className="badge-current">直近</span>}
               </span>
               <span className="meta">
-                <span className="reps">最高 {group.maxReps}回</span>
+                <span className="reps">
+                  最高 {group.isDuration ? formatDuration(group.bestValue) : `${group.bestValue}回`}
+                </span>
                 <span className="date">{formatDateJst(group.lastPerformedOn)}</span>
               </span>
             </div>

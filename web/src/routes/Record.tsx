@@ -5,17 +5,23 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ExercisePickerSheet } from "../components/ExercisePickerSheet";
 import { PullToRefresh } from "../components/PullToRefresh";
 import { Stepper } from "../components/Stepper";
-import { formatWeight, todayJst } from "../format";
+import { WeightModeSegment } from "../components/WeightModeSegment";
+import { DEFAULT_MODE_KG, modeFromWeightKg, weightKgFromMode, type WeightMode } from "../bodyweightMode";
+import { formatSetValue, minutesToDurationSec, secondsToMinutes, todayJst } from "../format";
 import { weightStepKg, weightStepLabel } from "../weightStep";
 import type { Exercise, TodayEntry } from "../types";
 
 const DEFAULT_WEIGHT_KG = 20;
 const DEFAULT_REPS = 8;
+const DEFAULT_DURATION_MIN = 1;
 
 export function Record() {
   const [exercise, setExercise] = useState<Exercise | null>(null);
   const [weightKg, setWeightKg] = useState(DEFAULT_WEIGHT_KG);
+  const [weightMode, setWeightMode] = useState<WeightMode>("body");
+  const [modeKg, setModeKg] = useState(DEFAULT_MODE_KG);
   const [reps, setReps] = useState(DEFAULT_REPS);
+  const [durationMin, setDurationMin] = useState(DEFAULT_DURATION_MIN);
   const [today, setToday] = useState<TodayEntry[]>([]);
   const [showPicker, setShowPicker] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<TodayEntry | null>(null);
@@ -42,18 +48,25 @@ export function Record() {
     setShowPicker(false);
     setError(null);
     const isBodyweight = ex.equipment === "bodyweight";
+    const isDuration = ex.measure === "duration";
     const result = await getLastValue(ex.name);
-    if (result.status === "resolved" && result.lastValue) {
-      if (!isBodyweight && result.lastValue.weightKg !== null) {
-        setWeightKg(result.lastValue.weightKg);
-      } else if (!isBodyweight) {
-        setWeightKg(DEFAULT_WEIGHT_KG);
-      }
-      setReps(result.lastValue.reps);
-    } else {
-      setWeightKg(DEFAULT_WEIGHT_KG);
-      setReps(DEFAULT_REPS);
+    const lastValue = result.status === "resolved" ? result.lastValue : null;
+
+    if (isDuration) {
+      setDurationMin(
+        lastValue?.durationSec != null ? secondsToMinutes(lastValue.durationSec) : DEFAULT_DURATION_MIN,
+      );
+      return;
     }
+    if (isBodyweight) {
+      const { mode, kg } = modeFromWeightKg(lastValue?.weightKg ?? null);
+      setWeightMode(mode);
+      setModeKg(kg);
+      setReps(lastValue?.reps ?? DEFAULT_REPS);
+      return;
+    }
+    setWeightKg(lastValue?.weightKg ?? DEFAULT_WEIGHT_KG);
+    setReps(lastValue?.reps ?? DEFAULT_REPS);
   }
 
   async function handleLogSet() {
@@ -61,11 +74,17 @@ export function Record() {
     setSubmitting(true);
     setError(null);
     const isBodyweight = exercise.equipment === "bodyweight";
+    const isDuration = exercise.measure === "duration";
+    const weightKgToSend = isDuration
+      ? null
+      : isBodyweight
+        ? weightKgFromMode(weightMode, modeKg)
+        : weightKg;
     const result = await logSets({
       exercise: exercise.name,
-      weightKg: isBodyweight ? null : weightKg,
-      reps,
+      weightKg: weightKgToSend,
       sets: 1,
+      ...(isDuration ? { durationSec: minutesToDurationSec(durationMin) } : { reps }),
     });
     setSubmitting(false);
     if (result.status === "logged") {
@@ -85,6 +104,7 @@ export function Record() {
   }
 
   const isBodyweight = exercise?.equipment === "bodyweight";
+  const isDuration = exercise?.measure === "duration";
   const dateLabel = todayJst().slice(5).replace("-", "/");
 
   return (
@@ -102,11 +122,22 @@ export function Record() {
         {exercise && (
           <>
             <div className="card">
-              {isBodyweight ? (
-                <div className="stepper-row">
-                  <div className="stepper-label">重量</div>
-                  <div className="bodyweight-note">体重</div>
-                </div>
+              {isDuration ? (
+                <Stepper
+                  label="時間 (分刻み)"
+                  value={durationMin}
+                  step={1}
+                  min={1}
+                  unit="分"
+                  onChange={setDurationMin}
+                />
+              ) : isBodyweight ? (
+                <WeightModeSegment
+                  mode={weightMode}
+                  onModeChange={setWeightMode}
+                  kg={modeKg}
+                  onKgChange={setModeKg}
+                />
               ) : (
                 <Stepper
                   label={weightStepLabel(exercise.equipment)}
@@ -117,7 +148,9 @@ export function Record() {
                   onChange={setWeightKg}
                 />
               )}
-              <Stepper label="レップ (1刻み)" value={reps} step={1} min={1} unit="回" onChange={setReps} />
+              {!isDuration && (
+                <Stepper label="レップ (1刻み)" value={reps} step={1} min={1} unit="回" onChange={setReps} />
+              )}
             </div>
 
             {error && <div className="error-note">{error}</div>}
@@ -136,9 +169,7 @@ export function Record() {
             <div className="set-row" key={entry.id}>
               <span className="idx">{entry.setIndex}</span>
               <span className="name">{entry.exerciseName}</span>
-              <span className="vals">
-                {formatWeight(entry.weightKg)} × {entry.reps}回
-              </span>
+              <span className="vals">{formatSetValue(entry.weightKg, entry.reps, entry.durationSec)}</span>
               <button className="trash" onClick={() => setPendingDelete(entry)} aria-label="削除">
                 🗑
               </button>
@@ -154,7 +185,7 @@ export function Record() {
       )}
       {pendingDelete && (
         <ConfirmDialog
-          message={`${pendingDelete.exerciseName ?? "この"} ${formatWeight(pendingDelete.weightKg)} × ${pendingDelete.reps}回 を削除しますか？`}
+          message={`${pendingDelete.exerciseName ?? "この"} ${formatSetValue(pendingDelete.weightKg, pendingDelete.reps, pendingDelete.durationSec)} を削除しますか？`}
           onConfirm={handleConfirmDelete}
           onCancel={() => setPendingDelete(null)}
         />
