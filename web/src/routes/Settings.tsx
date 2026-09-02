@@ -2,10 +2,10 @@ import { useState } from "react";
 import { BottomTabBar } from "../components/BottomTabBar";
 import type { SessionUser } from "../types";
 
-type Tab = "connect" | "account";
+type Tab = "account" | "connect";
 
 export function Settings({ user }: { user?: SessionUser }) {
-  const [tab, setTab] = useState<Tab>("connect");
+  const [tab, setTab] = useState<Tab>("account");
   // MCP の URL は開いているドメインから組み立てる（デプロイ先が変わっても貼る URL がずれない）。
   const mcpUrl = `${window.location.origin}/mcp`;
 
@@ -16,20 +16,20 @@ export function Settings({ user }: { user?: SessionUser }) {
       </div>
       <div className="segmented">
         <button
-          className={`segment ${tab === "connect" ? "active" : ""}`}
-          onClick={() => setTab("connect")}
-        >
-          接続方法
-        </button>
-        <button
           className={`segment ${tab === "account" ? "active" : ""}`}
           onClick={() => setTab("account")}
         >
           アカウント
         </button>
+        <button
+          className={`segment ${tab === "connect" ? "active" : ""}`}
+          onClick={() => setTab("connect")}
+        >
+          接続方法
+        </button>
       </div>
       <div className="scroll">
-        {tab === "connect" ? <ConnectGuide mcpUrl={mcpUrl} /> : <Account user={user} />}
+        {tab === "account" ? <Account user={user} /> : <ConnectGuide mcpUrl={mcpUrl} />}
       </div>
       <BottomTabBar />
     </div>
