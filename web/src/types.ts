@@ -13,6 +13,7 @@ export type TodayEntry = {
   id: number;
   exerciseId: number;
   exerciseName: string | null;
+  equipment: string | null;
   weightKg: number | null;
   reps: number;
   setIndex: number;

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { updateSet } from "../api";
 import { formatDateJst } from "../format";
 import { Stepper } from "./Stepper";
+import { weightStepKg, weightStepLabel } from "../weightStep";
 import type { TodayEntry } from "../types";
 
 type Props = {
@@ -51,9 +52,9 @@ export function EditSetSheet({ entry, exerciseName, performedOn, onSaved, onClos
           </div>
         ) : (
           <Stepper
-            label="重量 (kg・2.5刻み)"
+            label={weightStepLabel(entry.equipment)}
             value={weightKg}
-            step={2.5}
+            step={weightStepKg(entry.equipment)}
             min={0}
             unit="kg"
             onChange={setWeightKg}

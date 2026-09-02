@@ -6,6 +6,7 @@ import { ExercisePickerSheet } from "../components/ExercisePickerSheet";
 import { PullToRefresh } from "../components/PullToRefresh";
 import { Stepper } from "../components/Stepper";
 import { formatWeight, todayJst } from "../format";
+import { weightStepKg, weightStepLabel } from "../weightStep";
 import type { Exercise, TodayEntry } from "../types";
 
 const DEFAULT_WEIGHT_KG = 20;
@@ -108,9 +109,9 @@ export function Record() {
                 </div>
               ) : (
                 <Stepper
-                  label="重量 (kg・2.5刻み)"
+                  label={weightStepLabel(exercise.equipment)}
                   value={weightKg}
-                  step={2.5}
+                  step={weightStepKg(exercise.equipment)}
                   min={0}
                   unit="kg"
                   onChange={setWeightKg}
