@@ -19,12 +19,16 @@ export function setupPage(origin: string): string {
 <style>
 body { font-family: system-ui, sans-serif; line-height: 1.7; margin: 0 auto; padding: 24px 16px 64px; max-width: 42rem; }
 code { background: #f2f2f2; padding: 2px 4px; border-radius: 4px; word-break: break-all; }
-pre { background: #f2f2f2; padding: 12px; border-radius: 8px; overflow-x: auto; }
+/* 貼り付け用の URL がスマホ幅（390px 程度）でも横スクロールなしに全部読めるよう、
+   pre のまま折り返す。ここは目で見て選択・コピーする値なので、隠れる方が困る。 */
+pre { background: #f2f2f2; padding: 12px; border-radius: 8px; white-space: pre-wrap; word-break: break-all; }
 pre code { background: none; padding: 0; }
 h2 { margin-top: 2rem; font-size: 1.1rem; }
 </style>
 </head>
 <body>
+<!-- タブバーの「設定」からここに来ると SPA を抜けるので、戻る導線を置いておく。 -->
+<p><a href="/">← アプリに戻る</a></p>
 <h1>Claude との接続方法</h1>
 <p>Claude をこのサービスに繋ぐと、チャットから「ベンチプレス80kg 5回やった」と話しかけるだけで記録できます。招待制のため、接続できるのは招待済みの Google アカウントのみです。</p>
 
@@ -36,7 +40,7 @@ h2 { margin-top: 2rem; font-size: 1.1rem; }
 <ol>
 <li>claude.ai を開き、<strong>設定 → コネクタ</strong>（Settings → Connectors）を開く</li>
 <li><strong>カスタムコネクタを追加</strong>を選ぶ</li>
-<li>URL に上記の <code>${mcpUrl}</code> を貼る</li>
+<li>URL の欄に上記の URL を貼る</li>
 <li><strong>OAuth Client ID / Client Secret の欄は空のまま</strong>にする（本サーバーが自動発行します）</li>
 <li>「接続」を押すと Google ログインに移るので、<strong>招待を受け取った Google アカウント</strong>でログインする</li>
 </ol>
