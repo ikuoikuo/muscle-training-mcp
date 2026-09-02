@@ -50,13 +50,11 @@ button {
 /* 見た目が44px未満の小さいアイコンボタンは、透明な擬似要素でタップ領域だけ44px角に広げる
    （アイコンのサイズ・位置・レイアウトは一切動かさない。デザインガイド原則1） */
 .topbar .back,
-.topbar .reload,
 .set-row .trash {
   position: relative;
 }
 
 .topbar .back::after,
-.topbar .reload::after,
 .set-row .trash::after {
   content: "";
   position: absolute;
@@ -108,28 +106,6 @@ button {
   margin-left: auto;
   font-size: 12px;
   color: var(--text-2);
-}
-
-.topbar .reload {
-  width: 32px;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-1);
-  font-size: 19px;
-  border: none;
-  background: none;
-  padding: 0;
-  flex: none;
-}
-
-.topbar .reload:disabled {
-  color: var(--text-3);
-}
-
-.topbar .reload.spinning {
-  animation: spin 0.8s linear infinite;
 }
 
 @keyframes spin {

@@ -19,7 +19,6 @@ export function Record() {
   const [showPicker, setShowPicker] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<TodayEntry | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,15 +27,12 @@ export function Record() {
   }, []);
 
   async function refreshToday() {
-    setRefreshing(true);
     setRefreshError(null);
     try {
       const day = await getToday();
       setToday(day.entries);
     } catch {
       setRefreshError("再読み込みに失敗しました。通信状況を確認してもう一度お試しください。");
-    } finally {
-      setRefreshing(false);
     }
   }
 
@@ -95,14 +91,6 @@ export function Record() {
       <div className="topbar">
         <div className="title">記録</div>
         <div className="sub">{dateLabel}・今日</div>
-        <button
-          className={`reload${refreshing ? " spinning" : ""}`}
-          onClick={refreshToday}
-          disabled={refreshing}
-          aria-label="再読み込み"
-        >
-          ↻
-        </button>
       </div>
       <PullToRefresh onRefresh={refreshToday}>
         <button className="field-btn" onClick={() => setShowPicker(true)}>
