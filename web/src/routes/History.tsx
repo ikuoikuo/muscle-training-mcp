@@ -4,6 +4,7 @@ import { deleteSet, getRecentWorkouts } from "../api";
 import { BottomTabBar } from "../components/BottomTabBar";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EditSetSheet } from "../components/EditSetSheet";
+import { PullToRefresh } from "../components/PullToRefresh";
 import { formatDateJst, formatWeight, todayJst } from "../format";
 import type { TodayEntry, WorkoutDay } from "../types";
 
@@ -49,7 +50,7 @@ export function History() {
   }, []);
 
   function refresh() {
-    getRecentWorkouts().then((res) => setDays(res.days));
+    return getRecentWorkouts().then((res) => setDays(res.days));
   }
 
   function toggle(key: string) {
@@ -78,7 +79,7 @@ export function History() {
       <div className="topbar">
         <div className="title">履歴</div>
       </div>
-      <div className="scroll">
+      <PullToRefresh onRefresh={refresh}>
         {days.map((day) => (
           <div key={day.performedOn}>
             <div className="date-header">
@@ -153,7 +154,7 @@ export function History() {
           </div>
         ))}
         {days.length === 0 && <div className="empty-note">まだ記録がありません。</div>}
-      </div>
+      </PullToRefresh>
       <BottomTabBar />
 
       {editing && (

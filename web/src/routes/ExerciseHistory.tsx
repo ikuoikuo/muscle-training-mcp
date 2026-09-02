@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { getExerciseHistory } from "../api";
 import { BottomTabBar } from "../components/BottomTabBar";
+import { PullToRefresh } from "../components/PullToRefresh";
 import { formatDateJst, formatWeight } from "../format";
 import type { HistoryEntry } from "../types";
 
@@ -39,16 +40,23 @@ export function ExerciseHistory() {
   const [recentWeight, setRecentWeight] = useState<number | null | undefined>(undefined);
   const [notFound, setNotFound] = useState(false);
 
+  const load = useCallback(
+    () =>
+      getExerciseHistory(exerciseName).then((result) => {
+        if (result.status === "resolved") {
+          setGroups(groupByWeight(result.entries));
+          setRecentWeight(findRecentWeight(result.entries));
+          setNotFound(false);
+        } else {
+          setNotFound(true);
+        }
+      }),
+    [exerciseName],
+  );
+
   useEffect(() => {
-    getExerciseHistory(exerciseName).then((result) => {
-      if (result.status === "resolved") {
-        setGroups(groupByWeight(result.entries));
-        setRecentWeight(findRecentWeight(result.entries));
-      } else {
-        setNotFound(true);
-      }
-    });
-  }, [exerciseName]);
+    load();
+  }, [load]);
 
   return (
     <div className="app-shell">
@@ -58,7 +66,7 @@ export function ExerciseHistory() {
         </button>
         <div className="title">{exerciseName}</div>
       </div>
-      <div className="scroll">
+      <PullToRefresh onRefresh={load}>
         {notFound && <div className="empty-note">履歴が見つかりませんでした。</div>}
         {groups?.map((group) => {
           const isRecent = group.weightKg === recentWeight;
@@ -79,7 +87,7 @@ export function ExerciseHistory() {
           );
         })}
         {groups?.length === 0 && <div className="empty-note">まだ記録がありません。</div>}
-      </div>
+      </PullToRefresh>
       <BottomTabBar />
     </div>
   );
