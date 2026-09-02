@@ -292,8 +292,8 @@ button {
 
 /* 記録画面の主ボタンだけ大きくする。シート内の btn-primary は現状のまま（FUJ-761） */
 .btn-lg {
-  height: 64px;
-  font-size: 20px;
+  height: 72px;
+  font-size: 24px;
 }
 
 .btn-primary:active {
@@ -366,12 +366,16 @@ button {
 .field-btn {
   background: var(--surface);
   border-radius: var(--radius-m);
-  height: 64px;
+  /* 長い種目名（「トライセプスエクステンション」など）は 24px だと1行に収まらないので、
+     高さを固定せず2行に折り返して伸びるようにする */
+  min-height: 72px;
   display: flex;
   align-items: center;
-  padding: 0 var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
   gap: var(--sp-2);
-  font-size: 20px;
+  text-align: left;
+  line-height: 1.25;
+  font-size: 24px;
   font-weight: 700;
   border: none;
   width: 100%;
