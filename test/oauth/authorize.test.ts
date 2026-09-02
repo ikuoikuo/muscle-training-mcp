@@ -2,7 +2,7 @@ import { describe, test, expect, beforeEach } from "vitest";
 import { env } from "cloudflare:test";
 import type { AuthRequest, ClientInfo, OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { createAuthorizeApp } from "../../src/oauth/authorize-app";
-import { signState, verifyState } from "../../src/oauth/state";
+import { signState, verifyState, signApprovalTicket } from "../../src/oauth/state";
 import { testDb } from "../helpers/db";
 import type { Env } from "../../src/env";
 
@@ -150,31 +150,35 @@ describe("GET /callback", () => {
     expect(res.status).toBe(400);
   });
 
-  // FUJ-767: registration is open, so a first-time email must be authorized, not rejected.
-  test("completes authorization for a first-time email", async () => {
+  function googleFetch(email: string): typeof fetch {
+    return (async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : (input as Request).url;
+      if (url.includes("oauth2.googleapis.com/token")) {
+        return new Response(JSON.stringify({ access_token: "google-token" }), { status: 200 });
+      }
+      if (url.includes("googleapis.com/oauth2/v3/userinfo")) {
+        return new Response(JSON.stringify({ email, sub: "1", email_verified: true }), { status: 200 });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    }) as unknown as typeof fetch;
+  }
+
+  function extractTicket(html: string): string {
+    const match = /name="ticket" value="([^"]+)"/.exec(html);
+    if (!match) throw new Error(`no ticket found in:\n${html}`);
+    return match[1];
+  }
+
+  // FUJ-767: registration is open, so a first-time email is authorized, not rejected —
+  // FUJ-771 adds the approval screen on top of that first-time flow.
+  test("first callback for a first-time email shows the approval page and issues no token", async () => {
     const browserNonce = "browser-nonce";
     const state = await signState(STATE_SECRET, sampleAuthRequest, browserNonce);
-    let capturedProps: unknown;
-    const app = createAuthorizeApp({
-      fetchImpl: async (input) => {
-        const url = typeof input === "string" ? input : (input as Request).url;
-        if (url.includes("oauth2.googleapis.com/token")) {
-          return new Response(JSON.stringify({ access_token: "google-token" }), { status: 200 });
-        }
-        if (url.includes("googleapis.com/oauth2/v3/userinfo")) {
-          return new Response(
-            JSON.stringify({ email: "newcomer@example.com", sub: "1", email_verified: true }),
-            { status: 200 },
-          );
-        }
-        throw new Error(`unexpected fetch: ${url}`);
-      },
-    });
+    const app = createAuthorizeApp({ fetchImpl: googleFetch("newcomer@example.com") });
 
     const oauthProvider = fakeOAuthHelpers({
-      completeAuthorization: async (options) => {
-        capturedProps = options.props;
-        return { redirectTo: "https://client.example.com/callback?code=abc" };
+      completeAuthorization: async () => {
+        throw new Error("must not issue a token before the user approves");
       },
     });
 
@@ -184,11 +188,196 @@ describe("GET /callback", () => {
       baseEnv(oauthProvider),
     );
 
-    expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe("https://client.example.com/callback?code=abc");
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain(sampleAuthRequest.redirectUri);
+    expect(html).toContain("newcomer@example.com");
+  });
+
+  test("approving the ticket issues a token, redirects, and remembers the approval", async () => {
+    const browserNonce = "browser-nonce";
+    const state = await signState(STATE_SECRET, sampleAuthRequest, browserNonce);
+    const app = createAuthorizeApp({ fetchImpl: googleFetch("invited@example.com") });
+
+    let capturedProps: unknown;
+    let approvedKvKey: string | undefined;
+    let approvedKvOpts: KVNamespacePutOptions | undefined;
+    const kv = env.OAUTH_KV;
+    const oauthProvider = fakeOAuthHelpers({
+      completeAuthorization: async (options) => {
+        capturedProps = options.props;
+        return { redirectTo: "https://client.example.com/callback?code=abc" };
+      },
+    });
+    const testEnv = { ...baseEnv(oauthProvider) };
+    testEnv.OAUTH_KV = {
+      get: kv.get.bind(kv),
+      put: async (key: string, value: string, opts?: KVNamespacePutOptions) => {
+        approvedKvKey = key;
+        approvedKvOpts = opts;
+        return kv.put(key, value, opts);
+      },
+    } as unknown as KVNamespace;
+
+    const callbackRes = await app.request(
+      `https://mcp.example.com/callback?code=abc&state=${encodeURIComponent(state)}`,
+      { headers: { cookie: `login_state=${browserNonce}` } },
+      testEnv,
+    );
+    const ticket = extractTicket(await callbackRes.text());
+
+    const approveRes = await app.request(
+      "https://mcp.example.com/oauth/approve",
+      {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ ticket, decision: "approve" }),
+      },
+      testEnv,
+    );
+
+    expect(approveRes.status).toBe(302);
+    expect(approveRes.headers.get("location")).toBe("https://client.example.com/callback?code=abc");
     expect(capturedProps).toMatchObject({
-      email: "newcomer@example.com",
+      email: "invited@example.com",
       scope: ["workouts:read", "workouts:write"],
     });
+    expect(approvedKvKey).toMatch(/^approved:.+:client-123$/);
+    expect(approvedKvOpts?.expirationTtl).toBe(180 * 24 * 60 * 60);
+  });
+
+  test("a second callback after approval skips the approval page and redirects directly", async () => {
+    const browserNonce = "browser-nonce";
+    const app = createAuthorizeApp({ fetchImpl: googleFetch("invited@example.com") });
+    const oauthProvider = fakeOAuthHelpers({
+      completeAuthorization: async () => ({ redirectTo: "https://client.example.com/callback?code=abc" }),
+    });
+    const testEnv = baseEnv(oauthProvider);
+
+    const firstState = await signState(STATE_SECRET, sampleAuthRequest, browserNonce);
+    const firstRes = await app.request(
+      `https://mcp.example.com/callback?code=abc&state=${encodeURIComponent(firstState)}`,
+      { headers: { cookie: `login_state=${browserNonce}` } },
+      testEnv,
+    );
+    const ticket = extractTicket(await firstRes.text());
+    await app.request(
+      "https://mcp.example.com/oauth/approve",
+      {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ ticket, decision: "approve" }),
+      },
+      testEnv,
+    );
+
+    const secondState = await signState(STATE_SECRET, sampleAuthRequest, browserNonce);
+    const secondRes = await app.request(
+      `https://mcp.example.com/callback?code=abc&state=${encodeURIComponent(secondState)}`,
+      { headers: { cookie: `login_state=${browserNonce}` } },
+      testEnv,
+    );
+
+    expect(secondRes.status).toBe(302);
+    expect(secondRes.headers.get("location")).toBe("https://client.example.com/callback?code=abc");
+  });
+
+  test("denying the ticket redirects with access_denied and issues no token", async () => {
+    const browserNonce = "browser-nonce";
+    const state = await signState(STATE_SECRET, sampleAuthRequest, browserNonce);
+    const app = createAuthorizeApp({ fetchImpl: googleFetch("invited@example.com") });
+    const oauthProvider = fakeOAuthHelpers({
+      completeAuthorization: async () => {
+        throw new Error("must not issue a token when the user denies");
+      },
+    });
+    const testEnv = baseEnv(oauthProvider);
+
+    const callbackRes = await app.request(
+      `https://mcp.example.com/callback?code=abc&state=${encodeURIComponent(state)}`,
+      { headers: { cookie: `login_state=${browserNonce}` } },
+      testEnv,
+    );
+    const ticket = extractTicket(await callbackRes.text());
+
+    const denyRes = await app.request(
+      "https://mcp.example.com/oauth/approve",
+      {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ ticket, decision: "deny" }),
+      },
+      testEnv,
+    );
+
+    expect(denyRes.status).toBe(302);
+    const location = new URL(denyRes.headers.get("location")!);
+    expect(location.origin + location.pathname).toBe(sampleAuthRequest.redirectUri);
+    expect(location.searchParams.get("error")).toBe("access_denied");
+    expect(location.searchParams.get("state")).toBe(sampleAuthRequest.state);
+  });
+
+  test("rejects a tampered approval ticket", async () => {
+    const app = createAuthorizeApp();
+    const res = await app.request(
+      "https://mcp.example.com/oauth/approve",
+      {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ ticket: "not-a-real-ticket", decision: "approve" }),
+      },
+      baseEnv(fakeOAuthHelpers()),
+    );
+    expect(res.status).toBe(400);
+  });
+
+  test("rejects an expired approval ticket", async () => {
+    const ticket = await signApprovalTicket(STATE_SECRET, {
+      authRequest: sampleAuthRequest,
+      userId: "1",
+      email: "invited@example.com",
+      scope: ["workouts:read"],
+    });
+
+    const originalNow = Date.now;
+    Date.now = () => originalNow() + 11 * 60 * 1000;
+    try {
+      const app = createAuthorizeApp();
+      const res = await app.request(
+        "https://mcp.example.com/oauth/approve",
+        {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({ ticket, decision: "approve" }),
+        },
+        baseEnv(fakeOAuthHelpers()),
+      );
+      expect(res.status).toBe(400);
+    } finally {
+      Date.now = originalNow;
+    }
+  });
+
+  test("escapes a client name containing a script tag on the approval page", async () => {
+    const browserNonce = "browser-nonce";
+    const state = await signState(STATE_SECRET, sampleAuthRequest, browserNonce);
+    const app = createAuthorizeApp({ fetchImpl: googleFetch("invited@example.com") });
+    const oauthProvider = fakeOAuthHelpers({
+      lookupClient: async () => ({
+        ...sampleClient,
+        clientName: "<script>alert(1)</script>",
+      }),
+    });
+
+    const res = await app.request(
+      `https://mcp.example.com/callback?code=abc&state=${encodeURIComponent(state)}`,
+      { headers: { cookie: `login_state=${browserNonce}` } },
+      baseEnv(oauthProvider),
+    );
+
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).not.toContain("<script>alert(1)</script>");
+    expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
   });
 });

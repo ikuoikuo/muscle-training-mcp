@@ -1,5 +1,5 @@
 import { describe, test, expect } from "vitest";
-import { signState, verifyState } from "../../src/oauth/state";
+import { signState, verifyState, signApprovalTicket, verifyApprovalTicket } from "../../src/oauth/state";
 import type { AuthRequest } from "@cloudflare/workers-oauth-provider";
 
 const sampleAuthRequest: AuthRequest = {
@@ -38,5 +38,45 @@ describe("oauth state signing", () => {
   test("rejects an expired state", async () => {
     const state = await signState("secret", sampleAuthRequest, "browser-nonce");
     await expect(verifyState("secret", state, -1)).rejects.toThrow();
+  });
+});
+
+describe("oauth approval ticket signing", () => {
+  test("round-trips the encoded approval payload", async () => {
+    const ticket = await signApprovalTicket("secret", {
+      authRequest: sampleAuthRequest,
+      userId: "1",
+      email: "invited@example.com",
+      scope: ["workouts:read"],
+    });
+    const decoded = await verifyApprovalTicket("secret", ticket);
+    expect(decoded).toMatchObject({
+      authRequest: sampleAuthRequest,
+      userId: "1",
+      email: "invited@example.com",
+      scope: ["workouts:read"],
+    });
+  });
+
+  test("rejects a tampered ticket", async () => {
+    const ticket = await signApprovalTicket("secret", {
+      authRequest: sampleAuthRequest,
+      userId: "1",
+      email: "invited@example.com",
+      scope: ["workouts:read"],
+    });
+    const [payload, sig] = ticket.split(".");
+    const tampered = `${payload}x.${sig}`;
+    await expect(verifyApprovalTicket("secret", tampered)).rejects.toThrow();
+  });
+
+  test("rejects an expired ticket", async () => {
+    const ticket = await signApprovalTicket("secret", {
+      authRequest: sampleAuthRequest,
+      userId: "1",
+      email: "invited@example.com",
+      scope: ["workouts:read"],
+    });
+    await expect(verifyApprovalTicket("secret", ticket, -1)).rejects.toThrow();
   });
 });
