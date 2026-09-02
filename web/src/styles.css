@@ -175,7 +175,6 @@ button {
   border: none;
   background: none;
   padding: 4px 0;
-  text-decoration: none;
 }
 
 .tabbar .tab.active {
@@ -197,6 +196,83 @@ button {
 .tabbar .tab.active .dot {
   background: var(--primary-bg);
   color: var(--primary-text);
+}
+
+/* 設定画面の中で「接続方法 / アカウント」を切り替える。iOS の segmented control 風。 */
+.segmented {
+  flex: none;
+  display: flex;
+  gap: var(--sp-1);
+  margin: 0 var(--sp-4);
+  padding: 3px;
+  background: var(--surface);
+  border-radius: var(--radius-s);
+}
+
+.segment {
+  flex: 1;
+  min-height: 44px;
+  border: none;
+  background: none;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+
+.segment.active {
+  background: var(--bg);
+  color: var(--primary-text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+/* 設定画面の説明文。読み物なので行間を広めに取る。 */
+.prose {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.prose h2 {
+  margin: var(--sp-2) 0 0;
+  font-size: 14px;
+}
+
+.prose p,
+.prose ol,
+.prose ul {
+  margin: 0;
+}
+
+.prose ol,
+.prose ul {
+  padding-left: 1.4em;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* 貼り付け用の URL。スマホ幅でも横スクロールなしに全部読めるよう折り返す。 */
+.prose pre {
+  margin: 0;
+  background: var(--surface);
+  border-radius: var(--radius-s);
+  padding: var(--sp-3);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.prose a {
+  color: var(--primary-text);
+}
+
+.account-email {
+  font-size: 15px;
+  font-weight: 700;
+  word-break: break-all;
 }
 
 .btn-primary {

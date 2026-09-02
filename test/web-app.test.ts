@@ -21,7 +21,14 @@ function fakeAssets() {
 }
 
 describe("SPA fallback", () => {
-  test.each(["/history", "/history/%E3%83%87%E3%82%A3%E3%83%83%E3%83%97%E3%82%B9"])(
+  test.each([
+    "/history",
+    "/history/%E3%83%87%E3%82%A3%E3%83%83%E3%83%97%E3%82%B9",
+    "/settings",
+    // 旧 /setup ページ（Worker 側）は SPA の設定画面に移したので、共有済みの URL は
+    // アセット層で 404 → index.html に落ちて React 側が受けるのが正しい。
+    "/setup",
+  ])(
     "serves the app document for the deep link %s instead of redirecting",
     async (path) => {
       const res = await createWebApp().request(
