@@ -17,6 +17,11 @@ export function BottomTabBar() {
       >
         <div className="dot">☰</div>履歴
       </button>
+      {/* /setup は SPA のルートではなく Worker が返す独立ページ（src/setup-page.ts）なので、
+          navigate ではなく通常のリンクで抜ける。 */}
+      <a className="tab" href="/setup">
+        <div className="dot">⚙</div>設定
+      </a>
     </div>
   );
 }

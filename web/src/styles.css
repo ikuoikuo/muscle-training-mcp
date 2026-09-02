@@ -199,6 +199,7 @@ button {
   border: none;
   background: none;
   padding: 4px 0;
+  text-decoration: none;
 }
 
 .tabbar .tab.active {
