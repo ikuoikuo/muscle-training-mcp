@@ -141,10 +141,43 @@ button {
 .scroll {
   flex: 1;
   overflow-y: auto;
+  /* 引っ張り更新インジケータの基準。overscroll-behavior は、一番上でさらに下に
+     引いたときブラウザ標準の更新まで発火してしまうのを止める。 */
+  position: relative;
+  overscroll-behavior-y: contain;
   padding: var(--sp-4) var(--sp-4) var(--sp-6);
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
+}
+
+/* 引っ張り更新（下スワイプで再読み込み）のインジケータ。
+   上端の外に隠しておき、引いた距離だけ下に降りてくる。 */
+.ptr {
+  position: absolute;
+  top: -40px;
+  left: 50%;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.ptr-icon {
+  font-size: 17px;
+  line-height: 1;
+  color: var(--primary-text);
+}
+
+.ptr-icon.spinning {
+  animation: spin 0.8s linear infinite;
 }
 
 .tabbar {

@@ -3,6 +3,7 @@ import { deleteSet, getLastValue, getToday, logSets } from "../api";
 import { BottomTabBar } from "../components/BottomTabBar";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ExercisePickerSheet } from "../components/ExercisePickerSheet";
+import { PullToRefresh } from "../components/PullToRefresh";
 import { Stepper } from "../components/Stepper";
 import { formatWeight, todayJst } from "../format";
 import type { Exercise, TodayEntry } from "../types";
@@ -103,7 +104,7 @@ export function Record() {
           ↻
         </button>
       </div>
-      <div className="scroll">
+      <PullToRefresh onRefresh={refreshToday}>
         <button className="field-btn" onClick={() => setShowPicker(true)}>
           {exercise ? exercise.name : "種目を選択"}
           <span className="chev">▾</span>
@@ -159,7 +160,7 @@ export function Record() {
           ))}
           {today.length === 0 && <div className="empty-note">まだ記録がありません。</div>}
         </div>
-      </div>
+      </PullToRefresh>
       <BottomTabBar />
 
       {showPicker && (
