@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { updateSet } from "../api";
-import { modeFromWeightKg, weightKgFromMode, type WeightMode } from "../bodyweightMode";
+import {
+  keepsWeightUnchanged,
+  modeFromWeightKg,
+  weightKgFromMode,
+  type WeightMode,
+} from "../bodyweightMode";
 import { formatDateJst, formatDuration, minutesToDurationSec, secondsToMinutes } from "../format";
 import { Stepper } from "./Stepper";
 import { WeightModeSegment } from "./WeightModeSegment";
@@ -18,6 +23,7 @@ type Props = {
 export function EditSetSheet({ entry, exerciseName, performedOn, onSaved, onClose }: Props) {
   const isDuration = entry.durationSec !== null;
   const isBodyweight = entry.equipment === "bodyweight";
+  const keepWeight = keepsWeightUnchanged(entry.equipment, entry.weightKg);
   const initialMode = modeFromWeightKg(entry.weightKg);
   const [weightKg, setWeightKg] = useState(entry.weightKg ?? 0);
   const [weightMode, setWeightMode] = useState<WeightMode>(initialMode.mode);
@@ -37,7 +43,9 @@ export function EditSetSheet({ entry, exerciseName, performedOn, onSaved, onClos
         ? { durationSec: minutesToDurationSec(durationMin) }
         : isBodyweight
           ? { weightKg: weightKgFromMode(weightMode, modeKg), reps }
-          : { weightKg, reps };
+          : keepWeight
+            ? { reps }
+            : { weightKg, reps };
       const result = await updateSet(entry.id, input);
       if (result.status === "updated") {
         onSaved();
@@ -81,6 +89,11 @@ export function EditSetSheet({ entry, exerciseName, performedOn, onSaved, onClos
             kg={modeKg}
             onKgChange={setModeKg}
           />
+        ) : keepWeight ? (
+          <div className="stepper-row">
+            <div className="stepper-label">重量</div>
+            <div className="bodyweight-note">なし</div>
+          </div>
         ) : (
           <Stepper
             label={weightStepLabel(entry.equipment)}
