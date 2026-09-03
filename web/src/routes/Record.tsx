@@ -8,10 +8,10 @@ import { Stepper } from "../components/Stepper";
 import { WeightModeSegment } from "../components/WeightModeSegment";
 import { DEFAULT_MODE_KG, modeFromWeightKg, weightKgFromMode, type WeightMode } from "../bodyweightMode";
 import { formatSetValue, minutesToDurationSec, secondsToMinutes, todayJst } from "../format";
-import { weightStepKg, weightStepLabel } from "../weightStep";
+import { WEIGHT_STEP_KG, WEIGHT_STEP_LABEL, snapToStep } from "../weightStep";
 import type { Exercise, TodayEntry } from "../types";
 
-const DEFAULT_WEIGHT_KG = 20;
+const DEFAULT_WEIGHT_KG = 0;
 const DEFAULT_REPS = 8;
 const DEFAULT_DURATION_MIN = 1;
 
@@ -65,7 +65,7 @@ export function Record() {
       setReps(lastValue?.reps ?? DEFAULT_REPS);
       return;
     }
-    setWeightKg(lastValue?.weightKg ?? DEFAULT_WEIGHT_KG);
+    setWeightKg(snapToStep(lastValue?.weightKg ?? DEFAULT_WEIGHT_KG, WEIGHT_STEP_KG));
     setReps(lastValue?.reps ?? DEFAULT_REPS);
   }
 
@@ -140,9 +140,9 @@ export function Record() {
                 />
               ) : (
                 <Stepper
-                  label={weightStepLabel(exercise.equipment)}
+                  label={WEIGHT_STEP_LABEL}
                   value={weightKg}
-                  step={weightStepKg(exercise.equipment)}
+                  step={WEIGHT_STEP_KG}
                   min={0}
                   unit="kg"
                   onChange={setWeightKg}

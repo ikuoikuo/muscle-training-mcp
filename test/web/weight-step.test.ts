@@ -1,25 +1,37 @@
 import { describe, expect, it } from "vitest";
-import { weightStepKg, weightStepLabel } from "../../web/src/weightStep";
+import { WEIGHT_STEP_KG, WEIGHT_STEP_LABEL, snapToStep } from "../../web/src/weightStep";
 
-describe("weightStepKg", () => {
-  it("keeps barbells on 2.5kg because plates come in pairs of 1.25kg", () => {
-    expect(weightStepKg("barbell")).toBe(2.5);
-  });
-
-  it("uses 1kg for dumbbell / machine / cable, which are stocked in 1kg steps", () => {
-    expect(weightStepKg("dumbbell")).toBe(1);
-    expect(weightStepKg("machine")).toBe(1);
-    expect(weightStepKg("cable")).toBe(1);
-  });
-
-  it("falls back to 1kg for unknown or missing equipment (MCP allows any string)", () => {
-    expect(weightStepKg("チューブ")).toBe(1);
-    expect(weightStepKg(null)).toBe(1);
-    expect(weightStepKg(undefined)).toBe(1);
+describe("WEIGHT_STEP_KG", () => {
+  it("uses 2.5kg for every equipment because plates and dumbbells come in 1.25kg pairs (FUJ-773)", () => {
+    expect(WEIGHT_STEP_KG).toBe(2.5);
   });
 
   it("shows the step in the label so the user knows what one tap does", () => {
-    expect(weightStepLabel("barbell")).toBe("重量 (kg・2.5刻み)");
-    expect(weightStepLabel("dumbbell")).toBe("重量 (kg・1刻み)");
+    expect(WEIGHT_STEP_LABEL).toBe("重量 (kg・2.5刻み)");
+  });
+});
+
+describe("snapToStep", () => {
+  it("pulls the 1kg-era leftovers like 51kg back onto the 2.5kg grid", () => {
+    expect(snapToStep(51, 2.5)).toBe(50);
+    expect(snapToStep(53.5, 2.5)).toBe(52.5);
+    expect(snapToStep(48.5, 2.5)).toBe(47.5);
+  });
+
+  it("leaves values already on the grid alone", () => {
+    expect(snapToStep(0, 2.5)).toBe(0);
+    expect(snapToStep(2.5, 2.5)).toBe(2.5);
+    expect(snapToStep(60, 2.5)).toBe(60);
+  });
+
+  it("never returns below min, even when the grid rounds down past it", () => {
+    expect(snapToStep(-5, 2.5)).toBe(0);
+    expect(snapToStep(3, 2.5, 2.5)).toBe(2.5);
+    expect(snapToStep(0, 1, 1)).toBe(1);
+  });
+
+  it("keeps whole-number steppers (reps, minutes) whole", () => {
+    expect(snapToStep(8, 1, 1)).toBe(8);
+    expect(snapToStep(9, 1, 1)).toBe(9);
   });
 });
