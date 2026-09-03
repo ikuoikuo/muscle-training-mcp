@@ -57,6 +57,14 @@ Cloudflare の Rate Limiting binding（`wrangler.toml` の `[[unsafe.bindings]]`
 
 IP ベースの限界（CGNAT / VPN / 社内LAN で複数人が1つのIPに見える、IPv6 はアドレスを替えられる等）は認識のうえ、「1箇所からの単純な連打を止める安価な下限」として割り切っています。誰でも登録できる（FUJ-767）ので招待制の頃より前提は緩くなりましたが、D1 / Workers の無料枠を食い潰す規模の悪用が実際に来たら、ここではなく総ユーザー数の上限で対処します。
 
+### OAuth 承認（同意）画面
+
+`POST /oauth/register`（動的クライアント登録）は誰でも叩けるため、攻撃者が自分の `redirect_uri` で登録したクライアントに、招待済みユーザーの記録を読み書きできるトークンが渡ってしまう問題（FUJ-771）への対応です。`GET /callback`（`src/oauth/authorize-app.ts`）で Google ログインが終わった後、`OAUTH_KV` に `approved:<userId>:<clientId>` が無ければ即座にトークンを発行せず、クライアント名・`redirect_uri`・要求 scope・ログイン中の email を表示する承認画面を返します。「許可する」で `POST /oauth/approve` を叩くとその場でトークンを発行し、KV に承認済みを記録（TTL 180日）。以降の `/callback` はこの画面を出さず直結します。「許可しない」は `error=access_denied` で `redirect_uri` に戻り、トークンは発行しません。
+
+画面と `POST /oauth/approve` の間は、`src/oauth/state.ts` の `signApprovalTicket`/`verifyApprovalTicket`（`signState`/`verifyState` と同じ HMAC 方式、`OAUTH_STATE_SECRET` 共用、有効期限10分）で署名した承認チケットを hidden フィールドで受け渡します。クライアント名・`redirect_uri` は攻撃者の自称値なので、`hono/html` の `html` タグ付きテンプレート（`src/oauth/approval-page.ts`）で必ずエスケープしています。
+
+Web UI（SPA）のログイン（`src/api/auth.ts` の `/api/auth/google/*` + session cookie）はこの画面の対象外です。
+
 ### プライバシー表記
 
 Worker が返す独立ルート `GET /privacy`（`src/privacy-page.ts` + `src/oauth/authorize-app.ts`）として実装しています。SPA（PR #6）のツリーには触れていないので、SPA 側からは後で `/privacy` へリンクを張るだけで済みます。
