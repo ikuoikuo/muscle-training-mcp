@@ -363,6 +363,30 @@ button {
   gap: 14px;
 }
 
+.date-field {
+  background: var(--surface);
+  border-radius: var(--radius-m);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+
+.date-field input {
+  margin-left: auto;
+  /* 16px 未満だと iOS Safari がフォーカス時にページを勝手にズームする */
+  font: inherit;
+  font-size: 16px;
+  color: var(--text-1);
+  background: none;
+  border: none;
+  padding: 0;
+  min-height: 32px;
+}
+
 .field-btn {
   background: var(--surface);
   border-radius: var(--radius-m);

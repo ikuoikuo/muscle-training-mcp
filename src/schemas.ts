@@ -28,9 +28,17 @@ export const setsCountSchema = z.number().int().min(1).optional();
 export const weightKgSchema = z.number().min(-200);
 export const nullableWeightKgSchema = weightKgSchema.nullable().optional();
 
+// The regex alone accepts impossible days (2026-02-30, 2026-11-31) which would then be stored
+// verbatim in performed_on and sort into the history as a day that never existed. The round-trip
+// through Date rejects those: Date.parse returns NaN for an out-of-range month/day, and a
+// day that overflows its month (2026-02-30) comes back as a different ISO date (2026-03-02).
 export const performedOnSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "performedOn must be in YYYY-MM-DD format")
+  .refine((v) => {
+    const ms = Date.parse(`${v}T00:00:00Z`);
+    return !Number.isNaN(ms) && new Date(ms).toISOString().startsWith(v);
+  }, "performedOn must be a real calendar date")
   .optional();
 
 // reps / durationSec are exclusive: which one is required depends on the exercise's measure

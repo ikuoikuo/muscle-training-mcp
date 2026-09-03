@@ -259,6 +259,10 @@ export type GetRecentWorkoutsInput = {
   days?: number;
   limit?: number;
   now?: Date;
+  // Exactly one day instead of the trailing `days` window. Used by GET /api/sets/today?date=,
+  // where the recording screen has a past date selected (FUJ-774) — the trailing window can't
+  // express "just that day" because its lower bound is open-ended upward.
+  on?: string;
 };
 
 export async function getRecentWorkouts(
@@ -285,7 +289,9 @@ export async function getRecentWorkouts(
     .where(
       and(
         eq(workoutSets.userId, input.userId),
-        sql`${workoutSets.performedOn} >= ${sinceDate}`,
+        input.on !== undefined
+          ? eq(workoutSets.performedOn, input.on)
+          : sql`${workoutSets.performedOn} >= ${sinceDate}`,
       ),
     )
     .orderBy(desc(workoutSets.performedOn), desc(workoutSets.setIndex))

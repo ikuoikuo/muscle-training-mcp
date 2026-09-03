@@ -5,7 +5,7 @@ import { createDb } from "../db/client";
 import { logSets, deleteSet, updateSet, getRecentWorkouts, type UpdateSetInput } from "../domain/workouts";
 import { requireSession, type SessionUser } from "./middleware";
 import { attachExerciseNames, serializeExercise } from "./serialize";
-import { logSetsBodySchema, updateSetBodySchema } from "../schemas";
+import { logSetsBodySchema, performedOnSchema, updateSetBodySchema } from "../schemas";
 import type { ExerciseRecord } from "../domain/exercises";
 
 type Bindings = { Bindings: Env; Variables: { user: SessionUser } };
@@ -106,12 +106,25 @@ export function createSetsApp() {
     return c.body(null, 204);
   });
 
+  // ?date=YYYY-MM-DD returns that day instead of today, so the recording screen can list the
+  // sets for a past date the user picked (FUJ-774). The route keeps its /today name because
+  // today is still the default and the SPA is its only caller.
   app.get("/today", async (c) => {
     const userId = c.get("user").userId;
     const db = createDb(c.env.DB);
-    const days = await getRecentWorkouts(db, { userId, days: 1, limit: 200 });
-    const [today] = await attachExerciseNames(db, days);
-    return c.json({ performedOn: today?.performedOn ?? null, entries: today?.entries ?? [] });
+    const date = c.req.query("date");
+    const parsedDate = performedOnSchema.safeParse(date);
+    if (!parsedDate.success) {
+      return c.json({ error: parsedDate.error.issues[0]?.message ?? "invalid date" }, 400);
+    }
+    const days = await getRecentWorkouts(db, {
+      userId,
+      days: 1,
+      limit: 200,
+      on: parsedDate.data,
+    });
+    const [day] = await attachExerciseNames(db, days);
+    return c.json({ performedOn: day?.performedOn ?? null, entries: day?.entries ?? [] });
   });
 
   return app;
