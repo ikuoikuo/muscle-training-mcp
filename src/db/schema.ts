@@ -25,6 +25,8 @@ export const allowedEmails = sqliteTable("allowed_emails", {
   invitedAt: text("invited_at").notNull().default(sql`(current_timestamp)`),
 });
 
+export type Measure = "reps" | "duration";
+
 export const exercises = sqliteTable("exercises", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   userId: integer("user_id").references(() => users.id),
@@ -33,7 +35,7 @@ export const exercises = sqliteTable("exercises", {
   bodyPart: text("body_part").notNull(),
   equipment: text("equipment"),
   // 'reps' (default) or 'duration' — see workout_sets.durationSec below.
-  measure: text("measure").notNull().default("reps"),
+  measure: text("measure").notNull().default("reps").$type<Measure>(),
   createdAt: text("created_at").notNull().default(sql`(current_timestamp)`),
 });
 

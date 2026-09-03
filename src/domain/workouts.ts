@@ -1,6 +1,6 @@
 import { and, desc, eq, isNull, max, sql, type SQL } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { workoutSets } from "../db/schema";
+import { workoutSets, type Measure } from "../db/schema";
 import { resolveExercise, getExercisesByIds, type ExerciseRecord } from "./exercises";
 import { todayInJst } from "./date";
 
@@ -9,8 +9,6 @@ import { todayInJst } from "./date";
 function weightCondition(weightKg: number | null): SQL {
   return weightKg === null ? isNull(workoutSets.weightKg) : eq(workoutSets.weightKg, weightKg);
 }
-
-export type Measure = "reps" | "duration";
 
 // Assist weight (docs/design.md §5.1): a negative weight_kg is only meaningful for a bodyweight
 // exercise (e.g. an assisted pull-up machine at -20kg). Anything else (e.g. bench press -20kg)
@@ -55,7 +53,7 @@ export async function logSets(
   if (resolution.status !== "resolved") return resolution;
 
   const exercise = resolution.exercise;
-  const measure = exercise.measure as Measure;
+  const measure = exercise.measure;
   if (!weightAllowed(exercise, input.weightKg)) return { status: "weight_not_allowed" };
 
   // reps and durationSec are exclusive; whichever matches the exercise's measure drives how many
@@ -194,7 +192,7 @@ export async function getExerciseHistory(
   if (resolution.status !== "resolved") return resolution;
 
   const exercise = resolution.exercise;
-  const measure = exercise.measure as Measure;
+  const measure = exercise.measure;
   const baseConditions = [
     eq(workoutSets.userId, input.userId),
     eq(workoutSets.exerciseId, exercise.id),
@@ -369,6 +367,7 @@ type DeletedSetInfo = {
   setId: number;
   weightKg: number | null;
   reps: number;
+  durationSec: number | null;
   setIndex: number;
 };
 
@@ -411,6 +410,7 @@ export async function deleteSet(
       exerciseName: exercise?.name ?? "",
       weightKg: deleted.weightKg,
       reps: deleted.reps,
+      durationSec: deleted.durationSec,
       performedOn: deleted.performedOn,
       setIndex: deleted.setIndex,
     };
@@ -447,7 +447,13 @@ export async function deleteSet(
       sets: deletedRows
         .slice()
         .sort((a, b) => a.setIndex - b.setIndex)
-        .map((r) => ({ setId: r.id, weightKg: r.weightKg, reps: r.reps, setIndex: r.setIndex })),
+        .map((r) => ({
+          setId: r.id,
+          weightKg: r.weightKg,
+          reps: r.reps,
+          durationSec: r.durationSec,
+          setIndex: r.setIndex,
+        })),
     };
   }
 
@@ -467,6 +473,7 @@ export async function deleteSet(
     exerciseName: exercise.name,
     weightKg: deleted.weightKg,
     reps: deleted.reps,
+    durationSec: deleted.durationSec,
     performedOn: deleted.performedOn,
     setIndex: deleted.setIndex,
   };
@@ -520,10 +527,10 @@ export async function updateSet(
 ): Promise<UpdateSetResult> {
   const usingTarget = input.setId === undefined;
   const hasWeightKg = "weightKg" in input;
+  // reps/durationSec mutual exclusivity is checked below, after the exercise (and thus its
+  // measure) is resolved — checking it here would have to guess which measure to report before
+  // that's known (docs/design.md §5.2, FUJ-769).
   const hasDurationSec = input.durationSec !== undefined;
-  if (input.reps !== undefined && hasDurationSec) {
-    return { status: "measure_mismatch", measure: "reps" };
-  }
   const hasChangeFields =
     hasWeightKg ||
     input.reps !== undefined ||
@@ -577,7 +584,7 @@ export async function updateSet(
   }
 
   const [exercise] = await getExercisesByIds(db, [exerciseId]);
-  const measure = (exercise?.measure as Measure | undefined) ?? "reps";
+  const measure = exercise?.measure ?? "reps";
   if (measure === "duration" && input.reps !== undefined) {
     return { status: "measure_mismatch", measure };
   }

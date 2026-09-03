@@ -133,6 +133,12 @@ function errorResult(message: string): CallToolResult {
   };
 }
 
+// Names the field to retry with, so an LLM caller can self-correct without another round trip.
+function measureMismatchResult(measure: "reps" | "duration"): CallToolResult {
+  const field = measure === "duration" ? "duration_sec" : "reps";
+  return errorResult(`this exercise is measured by ${measure} — pass ${field} instead of the other one`);
+}
+
 function requireScope(
   authInfo: AuthInfo | undefined,
   scope: SupportedScope,
@@ -190,7 +196,7 @@ export function registerTools(server: McpServer, db: Db, authInfo: AuthInfo | un
         return errorResult("negative weight_kg is only allowed for bodyweight exercises");
       }
       if (result.status === "measure_mismatch") {
-        return errorResult(`this exercise is measured by ${result.measure}`);
+        return measureMismatchResult(result.measure);
       }
       if (result.status === "ambiguous") {
         return textResult({
@@ -436,7 +442,7 @@ export function registerTools(server: McpServer, db: Db, authInfo: AuthInfo | un
         return errorResult("negative weight_kg is only allowed for bodyweight exercises");
       }
       if (result.status === "measure_mismatch") {
-        return errorResult(`this exercise is measured by ${result.measure}`);
+        return measureMismatchResult(result.measure);
       }
       if (result.status === "ambiguous") {
         return textResult({
@@ -514,6 +520,7 @@ export function registerTools(server: McpServer, db: Db, authInfo: AuthInfo | un
         exerciseName: result.exerciseName,
         weightKg: result.weightKg,
         reps: result.reps,
+        durationSec: result.durationSec,
         performedOn: result.performedOn,
         setIndex: result.setIndex,
       });

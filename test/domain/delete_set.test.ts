@@ -64,6 +64,31 @@ describe("deleteSet", () => {
     }
   });
 
+  test("returns the deleted set's duration_sec for a duration-measured exercise", async () => {
+    await db.insert(exercises).values({
+      userId: null,
+      name: "テストプランク",
+      aliases: [],
+      bodyPart: "core",
+      measure: "duration",
+    });
+    await logSets(db, {
+      userId,
+      exercise: "テストプランク",
+      weightKg: null,
+      durationSec: 90,
+      now: new Date("2026-08-17T03:00:00Z"),
+    });
+    const [row] = await db.select().from(workoutSets).where(eq(workoutSets.userId, userId));
+
+    const result = await deleteSet(db, { userId, setId: row.id });
+    expect(result.status).toBe("deleted");
+    if (result.status === "deleted" && result.scope === "set") {
+      expect(result.durationSec).toBe(90);
+      expect(result.reps).toBe(1);
+    }
+  });
+
   test("returns not_found and leaves the row intact when the set belongs to another user", async () => {
     const [otherUser] = await db
       .insert(users)
