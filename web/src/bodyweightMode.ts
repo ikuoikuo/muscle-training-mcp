@@ -14,3 +14,9 @@ export function weightKgFromMode(mode: WeightMode, kg: number): number | null {
   if (mode === "body") return null;
   return mode === "assist" ? -kg : kg;
 }
+
+// 非自重種目でも weight_kg が NULL の記録はありうる（MCP から重量を省いて記録した場合）。
+// 編集シートで 0kg として上書きすると「重量なし」が 0kg に化けてしまうので、重量には触れない。
+export function keepsWeightUnchanged(equipment: string | null, weightKg: number | null): boolean {
+  return equipment !== "bodyweight" && weightKg === null;
+}
