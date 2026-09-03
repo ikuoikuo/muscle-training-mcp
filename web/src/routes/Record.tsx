@@ -10,6 +10,7 @@ import { DEFAULT_MODE_KG, modeFromWeightKg, weightKgFromMode, type WeightMode } 
 import { formatDateJst, formatSetValue, minutesToDurationSec, secondsToMinutes, todayJst } from "../format";
 import { snapToStep, weightStepKg, weightStepLabel } from "../weightStep";
 import type { Exercise, TodayEntry } from "../types";
+import { groupByExercise } from "./History";
 
 const DEFAULT_WEIGHT_KG = 20;
 const DEFAULT_REPS = 8;
@@ -195,16 +196,33 @@ export function Record() {
           {isToday ? "今日" : formatDateJst(performedOn)}のセット（{entries.length}）
         </div>
         <div className="set-list">
-          {entries.map((entry) => (
-            <div className="set-row" key={entry.id}>
-              <span className="idx">{entry.setIndex}</span>
-              <span className="name">{entry.exerciseName}</span>
-              <span className="vals">{formatSetValue(entry.weightKg, entry.reps, entry.durationSec)}</span>
-              <button className="trash" onClick={() => setPendingDelete(entry)} aria-label="削除">
-                🗑
-              </button>
-            </div>
-          ))}
+          {groupByExercise(entries).map((group) => {
+            const sortedEntries = group.entries.slice().sort((a, b) => a.setIndex - b.setIndex);
+            return (
+              <div
+                className={exercise?.id === group.exerciseId ? "group-current" : undefined}
+                key={group.exerciseId}
+              >
+                <div className="group-header">
+                  <span className="ex-name">{group.exerciseName}</span>
+                  <span className="count">{sortedEntries.length}セット</span>
+                </div>
+                <div className="group-body">
+                  {sortedEntries.map((entry) => (
+                    <div className="set-row" key={entry.id}>
+                      <span className="idx">{entry.setIndex}</span>
+                      <span className="vals">
+                        {formatSetValue(entry.weightKg, entry.reps, entry.durationSec)}
+                      </span>
+                      <button className="trash" onClick={() => setPendingDelete(entry)} aria-label="削除">
+                        🗑
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
           {entries.length === 0 && <div className="empty-note">まだ記録がありません。</div>}
         </div>
       </PullToRefresh>

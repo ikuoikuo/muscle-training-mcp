@@ -8,7 +8,7 @@ import { PullToRefresh } from "../components/PullToRefresh";
 import { formatDateJst, formatSetValue, todayJst } from "../format";
 import type { TodayEntry, WorkoutDay } from "../types";
 
-type ExerciseGroup = {
+export type ExerciseGroup = {
   exerciseId: number;
   exerciseName: string;
   entries: TodayEntry[];
@@ -20,7 +20,7 @@ type SetTarget = {
   performedOn: string;
 };
 
-function groupByExercise(entries: TodayEntry[]): ExerciseGroup[] {
+export function groupByExercise(entries: TodayEntry[]): ExerciseGroup[] {
   const map = new Map<number, ExerciseGroup>();
   for (const entry of entries) {
     const existing = map.get(entry.exerciseId);
