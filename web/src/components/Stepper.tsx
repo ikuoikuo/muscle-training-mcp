@@ -1,5 +1,4 @@
 import { useRef } from "react";
-import { snapToStep } from "../weightStep";
 
 type Props = {
   label: string;
@@ -15,7 +14,7 @@ export function Stepper({ label, value, step, min = 0, unit, format, onChange }:
   const holdRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   function clamp(next: number): number {
-    return snapToStep(next, step, min);
+    return Math.round(Math.max(min, next) * 100) / 100;
   }
 
   function bump(direction: 1 | -1) {
