@@ -9,7 +9,7 @@ import {
 import { formatDateJst, formatDuration, minutesToDurationSec, secondsToMinutes } from "../format";
 import { Stepper } from "./Stepper";
 import { WeightModeSegment } from "./WeightModeSegment";
-import { WEIGHT_STEP_KG, WEIGHT_STEP_LABEL } from "../weightStep";
+import { weightStepKg, weightStepLabel } from "../weightStep";
 import type { TodayEntry } from "../types";
 
 type Props = {
@@ -96,9 +96,9 @@ export function EditSetSheet({ entry, exerciseName, performedOn, onSaved, onClos
           </div>
         ) : (
           <Stepper
-            label={WEIGHT_STEP_LABEL}
+            label={weightStepLabel(entry.equipment)}
             value={weightKg}
-            step={WEIGHT_STEP_KG}
+            step={weightStepKg(entry.equipment)}
             min={0}
             unit="kg"
             onChange={setWeightKg}
