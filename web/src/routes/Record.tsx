@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { deleteSet, getLastValue, getToday, logSets } from "../api";
+import { useEffect, useRef, useState } from "react";
+import { deleteSet, getDay, getLastValue, logSets } from "../api";
 import { BottomTabBar } from "../components/BottomTabBar";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ExercisePickerSheet } from "../components/ExercisePickerSheet";
@@ -7,7 +7,7 @@ import { PullToRefresh } from "../components/PullToRefresh";
 import { Stepper } from "../components/Stepper";
 import { WeightModeSegment } from "../components/WeightModeSegment";
 import { DEFAULT_MODE_KG, modeFromWeightKg, weightKgFromMode, type WeightMode } from "../bodyweightMode";
-import { formatSetValue, minutesToDurationSec, secondsToMinutes, todayJst } from "../format";
+import { formatDateJst, formatSetValue, minutesToDurationSec, secondsToMinutes, todayJst } from "../format";
 import { snapToStep, weightStepKg, weightStepLabel } from "../weightStep";
 import type { Exercise, TodayEntry } from "../types";
 
@@ -22,24 +22,32 @@ export function Record() {
   const [modeKg, setModeKg] = useState(DEFAULT_MODE_KG);
   const [reps, setReps] = useState(DEFAULT_REPS);
   const [durationMin, setDurationMin] = useState(DEFAULT_DURATION_MIN);
-  const [today, setToday] = useState<TodayEntry[]>([]);
+  const [performedOn, setPerformedOn] = useState(todayJst());
+  const [entries, setEntries] = useState<TodayEntry[]>([]);
   const [showPicker, setShowPicker] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<TodayEntry | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    refreshToday();
-  }, []);
+  // Bumped on every fetch so a slow response for a date the user has already moved away from
+  // can't overwrite the list with the wrong day's sets.
+  const requestId = useRef(0);
 
-  async function refreshToday() {
+  useEffect(() => {
+    refreshDay(performedOn);
+  }, [performedOn]);
+
+  async function refreshDay(date: string) {
+    const id = ++requestId.current;
     setRefreshError(null);
     try {
-      const day = await getToday();
-      setToday(day.entries);
+      const day = await getDay(date);
+      if (id === requestId.current) setEntries(day.entries);
     } catch {
-      setRefreshError("再読み込みに失敗しました。通信状況を確認してもう一度お試しください。");
+      if (id === requestId.current) {
+        setRefreshError("再読み込みに失敗しました。通信状況を確認してもう一度お試しください。");
+      }
     }
   }
 
@@ -84,11 +92,14 @@ export function Record() {
       exercise: exercise.name,
       weightKg: weightKgToSend,
       sets: 1,
+      // Always sent rather than letting the server default to today, so the set lands on the day
+      // the screen is showing even if JST rolls over while the screen stays open.
+      performedOn,
       ...(isDuration ? { durationSec: minutesToDurationSec(durationMin) } : { reps }),
     });
     setSubmitting(false);
     if (result.status === "logged") {
-      refreshToday();
+      refreshDay(performedOn);
     } else if (result.status === "ambiguous") {
       setError("種目名があいまいです。種目を選び直してください。");
     } else {
@@ -100,20 +111,37 @@ export function Record() {
     if (!pendingDelete) return;
     await deleteSet(pendingDelete.id);
     setPendingDelete(null);
-    refreshToday();
+    refreshDay(performedOn);
   }
 
   const isBodyweight = exercise?.equipment === "bodyweight";
   const isDuration = exercise?.measure === "duration";
-  const dateLabel = todayJst().slice(5).replace("-", "/");
+  const today = todayJst();
+  const isToday = performedOn === today;
 
   return (
     <div className="app-shell">
       <div className="topbar">
         <div className="title">記録</div>
-        <div className="sub">{dateLabel}・今日</div>
+        <div className="sub">
+          {formatDateJst(performedOn)}
+          {isToday && "・今日"}
+        </div>
       </div>
-      <PullToRefresh onRefresh={refreshToday}>
+      <PullToRefresh onRefresh={() => refreshDay(performedOn)}>
+        <label className="date-field">
+          記録日
+          <input
+            type="date"
+            value={performedOn}
+            max={today}
+            onChange={(e) => {
+              // An empty value means the picker was cleared — keep the last valid date rather
+              // than sending "" to the API.
+              if (e.target.value) setPerformedOn(e.target.value);
+            }}
+          />
+        </label>
         <button className="field-btn" onClick={() => setShowPicker(true)}>
           {exercise ? exercise.name : "種目を選択"}
           <span className="chev">▾</span>
@@ -163,9 +191,11 @@ export function Record() {
 
         {refreshError && <div className="error-note">{refreshError}</div>}
 
-        <div className="section-label">今日のセット（{today.length}）</div>
+        <div className="section-label">
+          {isToday ? "今日" : formatDateJst(performedOn)}のセット（{entries.length}）
+        </div>
         <div className="set-list">
-          {today.map((entry) => (
+          {entries.map((entry) => (
             <div className="set-row" key={entry.id}>
               <span className="idx">{entry.setIndex}</span>
               <span className="name">{entry.exerciseName}</span>
@@ -175,7 +205,7 @@ export function Record() {
               </button>
             </div>
           ))}
-          {today.length === 0 && <div className="empty-note">まだ記録がありません。</div>}
+          {entries.length === 0 && <div className="empty-note">まだ記録がありません。</div>}
         </div>
       </PullToRefresh>
       <BottomTabBar />

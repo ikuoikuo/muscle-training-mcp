@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatDateJst,
   formatDuration,
   formatSetValue,
   formatWeight,
@@ -49,5 +50,14 @@ describe("secondsToMinutes", () => {
 describe("minutesToDurationSec", () => {
   it("converts the minute stepper value to seconds for the API", () => {
     expect(minutesToDurationSec(3)).toBe(180);
+  });
+});
+
+describe("formatDateJst", () => {
+  it("shows the weekday of the JST calendar day itself, not of the UTC instant behind it", () => {
+    // 2026-09-03 は木曜、2026-09-05 は土曜。JST 深夜としてパースすると UTC では前日になり、
+    // 曜日が1日ずれる（水・金と出る）。
+    expect(formatDateJst("2026-09-03")).toBe("9/3(木)");
+    expect(formatDateJst("2026-09-05")).toBe("9/5(土)");
   });
 });

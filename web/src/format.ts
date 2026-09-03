@@ -32,7 +32,10 @@ export function formatSetValue(
 
 export function formatDateJst(isoDate: string): string {
   const [, month, day] = isoDate.split("-");
-  const d = new Date(`${isoDate}T00:00:00+09:00`);
+  // performed_on is already a JST calendar day, so parse it as UTC midnight and read the weekday
+  // in UTC. Parsing it as JST midnight (`+09:00`) lands on 15:00 UTC the *previous* day, which
+  // made getUTCDay() report the wrong weekday for every date.
+  const d = new Date(`${isoDate}T00:00:00Z`);
   const weekday = ["日", "月", "火", "水", "木", "金", "土"][d.getUTCDay()];
   return `${Number(month)}/${Number(day)}(${weekday})`;
 }

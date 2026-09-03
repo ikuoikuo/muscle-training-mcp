@@ -156,6 +156,57 @@ describe("sets API", () => {
     expect(typeof body.entries[0].id).toBe("number");
   });
 
+  test("GET /today?date= returns only that day, so a past date shows its own sets", async () => {
+    await logSets(db, { userId: user.id, exercise: "テストベンチ", weightKg: 100, reps: 5 });
+    await logSets(db, {
+      userId: user.id,
+      exercise: "テストベンチ",
+      weightKg: 60,
+      reps: 12,
+      performedOn: "2026-08-01",
+    });
+
+    const app = createSetsApp();
+    const res = await app.request(
+      "https://ui.example.com/today?date=2026-08-01",
+      { headers: { cookie } },
+      testEnv(),
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as any;
+    expect(body.entries).toHaveLength(1);
+    expect(body.entries[0]).toMatchObject({ weightKg: 60, reps: 12 });
+  });
+
+  test("GET /today?date= rejects a day that does not exist on the calendar", async () => {
+    const app = createSetsApp();
+    const res = await app.request(
+      "https://ui.example.com/today?date=2026-02-30",
+      { headers: { cookie } },
+      testEnv(),
+    );
+    expect(res.status).toBe(400);
+  });
+
+  test("POST / rejects an impossible performedOn instead of storing it verbatim", async () => {
+    const app = createSetsApp();
+    const res = await app.request(
+      "https://ui.example.com/",
+      {
+        method: "POST",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({
+          exercise: "テストベンチ",
+          weightKg: 100,
+          reps: 5,
+          performedOn: "2026-11-31",
+        }),
+      },
+      testEnv(),
+    );
+    expect(res.status).toBe(400);
+  });
+
   test("POST / accepts an omitted weightKg as a bodyweight set", async () => {
     await db.insert(exercises).values({
       userId: null,

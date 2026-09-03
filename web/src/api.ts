@@ -106,6 +106,7 @@ export async function logSets(input: {
   reps?: number;
   durationSec?: number;
   sets?: number;
+  performedOn?: string;
 }): Promise<LogSetsResult> {
   return request<LogSetsResult>("/sets", { method: "POST", body: JSON.stringify(input) });
 }
@@ -133,8 +134,10 @@ export async function deleteSet(id: number): Promise<{ status: "deleted" | "not_
   return { status: "not_found" };
 }
 
-export async function getToday(): Promise<WorkoutDay> {
-  return request<WorkoutDay>("/sets/today");
+// Omit performedOn for today; pass a YYYY-MM-DD to list that day's sets instead (FUJ-774).
+export async function getDay(performedOn?: string): Promise<WorkoutDay> {
+  const qs = performedOn ? `?date=${encodeURIComponent(performedOn)}` : "";
+  return request<WorkoutDay>(`/sets/today${qs}`);
 }
 
 export async function getRecentWorkouts(days = 30, limit = 200): Promise<{ days: WorkoutDay[] }> {
