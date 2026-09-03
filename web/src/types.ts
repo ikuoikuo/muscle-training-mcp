@@ -4,6 +4,7 @@ export type Exercise = {
   aliases: string[];
   bodyPart: string;
   equipment: string;
+  measure: "reps" | "duration";
   isCustom: boolean;
 };
 
@@ -16,6 +17,7 @@ export type TodayEntry = {
   equipment: string | null;
   weightKg: number | null;
   reps: number;
+  durationSec: number | null;
   setIndex: number;
 };
 
@@ -29,7 +31,13 @@ export type HistoryEntry = {
   performedOn: string;
   weightKg: number | null;
   reps: number;
+  durationSec: number | null;
   setIndex: number;
 };
 
-export type LastValue = { weightKg: number | null; reps: number; performedOn: string } | null;
+export type LastValue = {
+  weightKg: number | null;
+  reps: number;
+  durationSec: number | null;
+  performedOn: string;
+} | null;

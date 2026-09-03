@@ -1,0 +1,18 @@
+import { describe, expect, it } from "vitest";
+import { modeFromWeightKg, weightKgFromMode } from "../../web/src/bodyweightMode";
+
+describe("weightKgFromMode", () => {
+  it("sends null for 体重, a negative value for 補助, a positive value for 加重", () => {
+    expect(weightKgFromMode("body", 20)).toBeNull();
+    expect(weightKgFromMode("assist", 20)).toBe(-20);
+    expect(weightKgFromMode("added", 20)).toBe(20);
+  });
+});
+
+describe("modeFromWeightKg", () => {
+  it("maps null to 体重, negative to 補助 (absolute value), positive to 加重", () => {
+    expect(modeFromWeightKg(null).mode).toBe("body");
+    expect(modeFromWeightKg(-20)).toEqual({ mode: "assist", kg: 20 });
+    expect(modeFromWeightKg(20)).toEqual({ mode: "added", kg: 20 });
+  });
+});

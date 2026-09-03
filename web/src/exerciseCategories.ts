@@ -7,6 +7,7 @@ export const BODY_PARTS = [
   { value: "arm", label: "腕" },
   { value: "leg", label: "脚" },
   { value: "core", label: "腹部" },
+  { value: "cardio", label: "有酸素" },
 ];
 
 export const EQUIPMENT = [

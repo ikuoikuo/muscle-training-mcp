@@ -3,7 +3,7 @@ import { BODY_PARTS, groupByBodyPart } from "../../web/src/exerciseCategories";
 import type { Exercise } from "../../web/src/types";
 
 function ex(id: number, name: string, bodyPart: string): Exercise {
-  return { id, name, aliases: [], bodyPart, equipment: "barbell", isCustom: false };
+  return { id, name, aliases: [], bodyPart, equipment: "barbell", measure: "reps", isCustom: false };
 }
 
 describe("groupByBodyPart", () => {
@@ -32,6 +32,7 @@ describe("groupByBodyPart", () => {
       "arm",
       "leg",
       "core",
+      "cardio",
     ]);
   });
 });

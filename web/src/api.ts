@@ -60,7 +60,12 @@ export type ExerciseHistoryResult =
       status: "resolved";
       exerciseName: string;
       entries: HistoryEntry[];
-      bestAtWeight?: { weightKg: number | null; maxReps: number; lastPerformedOn: string };
+      bestAtWeight?: {
+        weightKg: number | null;
+        measure: "reps" | "duration";
+        best: number;
+        lastPerformedOn: string;
+      };
     }
   | { status: "not_found" }
   | { status: "ambiguous"; candidates: Exercise[] };
@@ -89,15 +94,17 @@ export type LogSetsResult =
       status: "logged";
       exerciseName: string;
       setsInserted: number;
-      bestReps: { value: number; isNewBest: boolean };
+      best: { measure: "reps" | "duration"; value: number; isNewBest: boolean };
     }
   | { status: "not_found" }
   | { status: "ambiguous"; candidates: Exercise[] };
 
+// reps と durationSec は排他。種目の measure に合う方だけを渡す（呼び出し側の責務）。
 export async function logSets(input: {
   exercise: string;
   weightKg: number | null;
-  reps: number;
+  reps?: number;
+  durationSec?: number;
   sets?: number;
 }): Promise<LogSetsResult> {
   return request<LogSetsResult>("/sets", { method: "POST", body: JSON.stringify(input) });
@@ -111,11 +118,12 @@ export type UpdateSetResult = { status: "updated" } | { status: "not_found" };
 // might be `undefined` in place of omitting the key.
 export async function updateSet(
   id: number,
-  input: { weightKg?: number | null; reps?: number },
+  input: { weightKg?: number | null; reps?: number; durationSec?: number },
 ): Promise<UpdateSetResult> {
-  const body: { weightKg?: number | null; reps?: number } = {};
+  const body: { weightKg?: number | null; reps?: number; durationSec?: number } = {};
   if ("weightKg" in input) body.weightKg = input.weightKg;
   if (input.reps !== undefined) body.reps = input.reps;
+  if (input.durationSec !== undefined) body.durationSec = input.durationSec;
   return request<UpdateSetResult>(`/sets/${id}`, { method: "PATCH", body: JSON.stringify(body) });
 }
 

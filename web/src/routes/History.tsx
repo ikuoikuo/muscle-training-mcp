@@ -5,7 +5,7 @@ import { BottomTabBar } from "../components/BottomTabBar";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EditSetSheet } from "../components/EditSetSheet";
 import { PullToRefresh } from "../components/PullToRefresh";
-import { formatDateJst, formatWeight, todayJst } from "../format";
+import { formatDateJst, formatSetValue, todayJst } from "../format";
 import type { TodayEntry, WorkoutDay } from "../types";
 
 type ExerciseGroup = {
@@ -98,7 +98,9 @@ export function History() {
                       <span className="chev">{isOpen ? "⌃" : "⌄"}</span>
                     </div>
                     <span className="sets">
-                      {sortedEntries.map((e) => `${formatWeight(e.weightKg)}×${e.reps}`).join(", ")}
+                      {sortedEntries
+                        .map((e) => formatSetValue(e.weightKg, e.reps, e.durationSec))
+                        .join(", ")}
                     </span>
                   </button>
                   {isOpen && (
@@ -118,7 +120,7 @@ export function History() {
                           >
                             <span className="idx">{entry.setIndex}</span>
                             <span className="vals">
-                              {formatWeight(entry.weightKg)} × {entry.reps}回
+                              {formatSetValue(entry.weightKg, entry.reps, entry.durationSec)}
                             </span>
                             <button
                               className="trash"
@@ -168,7 +170,7 @@ export function History() {
       )}
       {pendingDelete && (
         <ConfirmDialog
-          message={`${pendingDelete.exerciseName} ${formatWeight(pendingDelete.entry.weightKg)}×${pendingDelete.entry.reps}回（${formatDateJst(pendingDelete.performedOn)}）を削除しますか？元に戻せません。`}
+          message={`${pendingDelete.exerciseName} ${formatSetValue(pendingDelete.entry.weightKg, pendingDelete.entry.reps, pendingDelete.entry.durationSec)}（${formatDateJst(pendingDelete.performedOn)}）を削除しますか？元に戻せません。`}
           onConfirm={handleConfirmDelete}
           onCancel={() => setPendingDelete(null)}
         />
