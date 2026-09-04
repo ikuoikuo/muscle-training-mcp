@@ -140,6 +140,6 @@ export async function getDay(performedOn?: string): Promise<WorkoutDay> {
   return request<WorkoutDay>(`/sets/today${qs}`);
 }
 
-export async function getRecentWorkouts(days = 30, limit = 200): Promise<{ days: WorkoutDay[] }> {
+export async function getRecentWorkouts(days = 30, limit = 1000): Promise<{ days: WorkoutDay[] }> {
   return request<{ days: WorkoutDay[] }>(`/workouts/recent?days=${days}&limit=${limit}`);
 }

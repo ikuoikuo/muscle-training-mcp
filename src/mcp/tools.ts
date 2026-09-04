@@ -43,12 +43,12 @@ export const logSetsInputSchema = z
 export const getExerciseHistoryInputSchema = z.object({
   exercise: exerciseNameSchema,
   weight_kg: weightKgSchema.optional(),
-  limit: z.number().int().min(1).max(100).optional(),
+  limit: z.number().int().min(1).max(500).optional(),
 });
 
 export const getRecentWorkoutsInputSchema = z.object({
   days: z.number().int().min(1).max(90).optional(),
-  limit: z.number().int().min(1).max(200).optional(),
+  limit: z.number().int().min(1).max(1000).optional(),
 });
 
 export const listExercisesInputSchema = z.object({
@@ -218,7 +218,7 @@ export function registerTools(server: McpServer, db: Db, authInfo: AuthInfo | un
     {
       title: "Get exercise history",
       description:
-        "Returns recent sets logged for an exercise, optionally filtered to a specific weight.",
+        "Returns recent sets logged for an exercise, optionally filtered to a specific weight. Returns up to `limit` sets (default 100, max 500) — roughly a month of training.",
       inputSchema: getExerciseHistoryInputSchema,
     },
     async (args) => {
@@ -257,7 +257,7 @@ export function registerTools(server: McpServer, db: Db, authInfo: AuthInfo | un
     {
       title: "Get recent workouts",
       description:
-        "Returns the sets logged over the last N days (default 7), grouped by day.",
+        "Returns the sets logged over the last N days (default 30, max 90), grouped by day, up to `limit` sets (default 500, max 1000).",
       inputSchema: getRecentWorkoutsInputSchema,
     },
     async (args) => {
