@@ -177,7 +177,7 @@ oauth_clients / oauth_tokens  -- OAuth 用。採用ライブラリの想定ス�
 |---|---|---|---|
 | `exercise` | string | ○ | 種目名または別名 |
 | `weight_kg` | number | — | 指定時はその重量に絞る（負値のアシスト重量も指定できる、§5.1）。省略時は自重（NULL）の記録も含めて全件返す |
-| `limit` | number | — | 既定 20 |
+| `limit` | number | — | 既定 100（上限 500）。約1ヶ月分の記録が入る想定 |
 
 返り値: 直近の記録リスト（各エントリに `id` と `duration_sec` を含む。`update_set` / `delete_set` で対象を指定するのに使う）。`weight_kg` 指定時は **その重量での自己最高値 `bestAtWeight: { weightKg, measure, best, lastPerformedOn }`** を含める（受け入れ条件2がこれで満たされる）。自重種目の絞り込み専用引数は v1 では用意しない（自重種目はそもそも重量のバリエーションがないため、種目名だけで引ければ足りる）。
 
@@ -185,8 +185,8 @@ oauth_clients / oauth_tokens  -- OAuth 用。採用ライブラリの想定ス�
 
 | 引数 | 型 | 必須 | 説明 |
 |---|---|---|---|
-| `days` | number | — | 既定 7 |
-| `limit` | number | — | 既定 50 |
+| `days` | number | — | 既定 30（上限 90） |
+| `limit` | number | — | 既定 500（上限 1000）。約1ヶ月分の記録が入る想定 |
 
 返り値: 日付ごとにグルーピングした記録。各エントリに種目の正規名（`exerciseName`）と `duration_sec` を含める。
 

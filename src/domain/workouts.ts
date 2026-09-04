@@ -215,7 +215,7 @@ export async function getExerciseHistory(
     .from(workoutSets)
     .where(and(...entryConditions))
     .orderBy(desc(workoutSets.performedOn), desc(workoutSets.setIndex))
-    .limit(input.limit ?? 20);
+    .limit(input.limit ?? 100);
 
   // Self-best is computed per weight. When weight_kg is given, use it directly. Otherwise it
   // only makes sense for exercises that have no weight variation at all (bodyweight, §5.1) —
@@ -269,7 +269,7 @@ export async function getRecentWorkouts(
   db: Db,
   input: GetRecentWorkoutsInput,
 ) {
-  const days = input.days ?? 7;
+  const days = input.days ?? 30;
   const today = todayInJst(input.now ?? new Date());
   const since = new Date(`${today}T00:00:00+09:00`);
   since.setUTCDate(since.getUTCDate() - (days - 1));
@@ -295,7 +295,7 @@ export async function getRecentWorkouts(
       ),
     )
     .orderBy(desc(workoutSets.performedOn), desc(workoutSets.setIndex))
-    .limit(input.limit ?? 50);
+    .limit(input.limit ?? 500);
 
   const byDay = new Map<string, typeof rows>();
   for (const row of rows) {

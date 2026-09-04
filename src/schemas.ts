@@ -84,9 +84,9 @@ function queryInt(min: number, max: number) {
   );
 }
 
-export const exerciseHistoryLimitSchema = queryInt(1, 100);
+export const exerciseHistoryLimitSchema = queryInt(1, 500);
 export const recentWorkoutsDaysSchema = queryInt(1, 90);
-export const recentWorkoutsLimitSchema = queryInt(1, 200);
+export const recentWorkoutsLimitSchema = queryInt(1, 1000);
 
 // weight_kg on GET /api/exercises/history: a number filters to that weight, "bodyweight"
 // filters to weight_kg IS NULL, omitted returns every record. See docs/design.md §6.
