@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { deleteSet, getDay, getLastValue, logSets } from "../api";
+import { deleteSet, getDay, getLastValue, listExercises, logSets } from "../api";
 import { BottomTabBar } from "../components/BottomTabBar";
 import { EditSetSheet } from "../components/EditSetSheet";
 import { ExercisePickerSheet } from "../components/ExercisePickerSheet";
@@ -10,7 +10,7 @@ import { DEFAULT_MODE_KG, modeFromWeightKg, weightKgFromMode, type WeightMode } 
 import { formatDateJst, formatSetValue, minutesToDurationSec, secondsToMinutes, todayJst } from "../format";
 import { snapToStep, weightStepKg } from "../weightStep";
 import type { Exercise, TodayEntry } from "../types";
-import { groupByExercise } from "./History";
+import { groupByExercise, type ExerciseGroup } from "./History";
 
 const DEFAULT_WEIGHT_KG = 20;
 const DEFAULT_REPS = 8;
@@ -77,6 +77,18 @@ export function Record() {
     }
     setWeightKg(snapToStep(lastValue?.weightKg ?? DEFAULT_WEIGHT_KG, weightStepKg(ex.equipment)));
     setReps(lastValue?.reps ?? DEFAULT_REPS);
+  }
+
+  // 今日のセットの種目名（セット行以外）をタップしたら、その種目を記録対象に選ぶ（FUJ-796）。
+  // TodayEntry は measure を持たないので、記録フォームが必要な Exercise を取り直す。
+  async function handleSelectGroup(group: ExerciseGroup) {
+    try {
+      const ex = (await listExercises(group.exerciseName)).find((e) => e.id === group.exerciseId);
+      if (!ex) throw new Error("exercise not found");
+      await handleSelectExercise(ex);
+    } catch {
+      setRefreshError("種目を選べませんでした。「種目を選択」から選び直してください。");
+    }
   }
 
   async function handleLogSet() {
@@ -199,9 +211,13 @@ export function Record() {
                 className={exercise?.id === group.exerciseId ? "group-current" : undefined}
                 key={group.exerciseId}
               >
-                <div className="group-header">
+                <button
+                  type="button"
+                  className="group-header"
+                  onClick={() => handleSelectGroup(group)}
+                >
                   <span className="ex-name">{group.exerciseName}</span>
-                </div>
+                </button>
                 <div className="group-body">
                   {sortedEntries.map((entry) => (
                     // 行内の🗑を廃止して行全体が編集の入口になったので、div ではなく button に

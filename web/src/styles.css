@@ -622,6 +622,12 @@ button {
   display: flex;
   align-items: baseline;
   gap: 8px;
+  /* 種目名タップでその種目を記録対象に選ぶ button なので、ボタン既定の見た目を消す（FUJ-796） */
+  width: 100%;
+  border: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
 }
 
 .group-header .ex-name {
@@ -656,6 +662,13 @@ button {
    同じ詳細度の :active を併記する。ソース順だけでは効かない（FUJ-789） */
 .set-row:active,
 .group-current .group-body .set-row:active {
+  background: var(--surface-2);
+}
+
+/* 同上（FUJ-789 と同じ詳細度の事情）。`.group-current .group-header` が2クラス分なので
+   `.group-header:active` 単体では打ち勝てない */
+.group-header:active,
+.group-current .group-header:active {
   background: var(--surface-2);
 }
 
