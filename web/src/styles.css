@@ -679,6 +679,11 @@ button {
   background: #fff;
 }
 
+/* 記録画面・履歴画面どちらの背景オーバーライドより後に置き、タップ時の :active を確実に効かせる */
+.set-row:active {
+  background: var(--surface-2);
+}
+
 .history-link {
   align-self: center;
   border: none;
@@ -780,6 +785,12 @@ button {
   color: var(--text-2);
   text-align: center;
   margin-top: -8px;
+}
+
+.sheet-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 2px 0;
 }
 
 .sheet-search {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { deleteSet, getDay, getLastValue, logSets } from "../api";
 import { BottomTabBar } from "../components/BottomTabBar";
-import { ConfirmDialog } from "../components/ConfirmDialog";
+import { EditSetSheet } from "../components/EditSetSheet";
 import { ExercisePickerSheet } from "../components/ExercisePickerSheet";
 import { PullToRefresh } from "../components/PullToRefresh";
 import { Stepper } from "../components/Stepper";
@@ -26,7 +26,7 @@ export function Record() {
   const [performedOn, setPerformedOn] = useState(todayJst());
   const [entries, setEntries] = useState<TodayEntry[]>([]);
   const [showPicker, setShowPicker] = useState(false);
-  const [pendingDelete, setPendingDelete] = useState<TodayEntry | null>(null);
+  const [editingEntry, setEditingEntry] = useState<TodayEntry | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -108,10 +108,8 @@ export function Record() {
     }
   }
 
-  async function handleConfirmDelete() {
-    if (!pendingDelete) return;
-    await deleteSet(pendingDelete.id);
-    setPendingDelete(null);
+  function handleEditSaved() {
+    setEditingEntry(null);
     refreshDay(performedOn);
   }
 
@@ -209,14 +207,11 @@ export function Record() {
                 </div>
                 <div className="group-body">
                   {sortedEntries.map((entry) => (
-                    <div className="set-row" key={entry.id}>
+                    <div className="set-row" key={entry.id} onClick={() => setEditingEntry(entry)}>
                       <span className="idx">{entry.setIndex}</span>
                       <span className="vals">
                         {formatSetValue(entry.weightKg, entry.reps, entry.durationSec)}
                       </span>
-                      <button className="trash" onClick={() => setPendingDelete(entry)} aria-label="削除">
-                        🗑
-                      </button>
                     </div>
                   ))}
                 </div>
@@ -231,11 +226,14 @@ export function Record() {
       {showPicker && (
         <ExercisePickerSheet onSelect={handleSelectExercise} onClose={() => setShowPicker(false)} />
       )}
-      {pendingDelete && (
-        <ConfirmDialog
-          message={`${pendingDelete.exerciseName ?? "この"} ${formatSetValue(pendingDelete.weightKg, pendingDelete.reps, pendingDelete.durationSec)} を削除しますか？`}
-          onConfirm={handleConfirmDelete}
-          onCancel={() => setPendingDelete(null)}
+      {editingEntry && (
+        <EditSetSheet
+          entry={editingEntry}
+          exerciseName={editingEntry.exerciseName ?? "(不明な種目)"}
+          performedOn={performedOn}
+          onSaved={handleEditSaved}
+          onClose={() => setEditingEntry(null)}
+          onDelete={() => deleteSet(editingEntry.id).then(() => refreshDay(performedOn))}
         />
       )}
     </div>
