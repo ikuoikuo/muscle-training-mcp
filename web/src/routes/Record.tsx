@@ -207,12 +207,20 @@ export function Record() {
                 </div>
                 <div className="group-body">
                   {sortedEntries.map((entry) => (
-                    <div className="set-row" key={entry.id} onClick={() => setEditingEntry(entry)}>
+                    // 行内の🗑を廃止して行全体が編集の入口になったので、div ではなく button に
+                    // する（フォーカス・キーボード操作・スクリーンリーダーの role が付く）。
+                    // 履歴画面の .set-row は中に🗑ボタンを持つため div のまま。
+                    <button
+                      type="button"
+                      className="set-row"
+                      key={entry.id}
+                      onClick={() => setEditingEntry(entry)}
+                    >
                       <span className="idx">{entry.setIndex}</span>
                       <span className="vals">
                         {formatSetValue(entry.weightKg, entry.reps, entry.durationSec)}
                       </span>
-                    </div>
+                    </button>
                   ))}
                 </div>
               </div>
