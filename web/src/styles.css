@@ -519,7 +519,7 @@ button {
   font-size: 14px;
   border: none;
   width: 100%;
-  text-align: left;
+  text-align: left;  color: inherit;
 }
 
 .set-row .idx {
@@ -679,6 +679,14 @@ button {
   background: #fff;
 }
 
+/* タップ時の押下フィードバック。`.group-current .group-body .set-row`（記録中の種目の行）は
+   セレクタが3クラス分あり `.set-row:active` の2クラス分に打ち勝ってしまうので、
+   同じ詳細度の :active を併記する。ソース順だけでは効かない（FUJ-789） */
+.set-row:active,
+.group-current .group-body .set-row:active {
+  background: var(--surface-2);
+}
+
 .history-link {
   align-self: center;
   border: none;
@@ -780,6 +788,12 @@ button {
   color: var(--text-2);
   text-align: center;
   margin-top: -8px;
+}
+
+.sheet-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 2px 0;
 }
 
 .sheet-search {
