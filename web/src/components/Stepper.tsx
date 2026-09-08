@@ -7,11 +7,10 @@ type Props = {
   step: number;
   min?: number;
   unit: string;
-  format?: (value: number) => string;
   onChange: (value: number) => void;
 };
 
-export function Stepper({ label, value, step, min = 0, unit, format, onChange }: Props) {
+export function Stepper({ label, value, step, min = 0, unit, onChange }: Props) {
   const holdRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   function clamp(next: number): number {
@@ -34,7 +33,6 @@ export function Stepper({ label, value, step, min = 0, unit, format, onChange }:
     }
   }
 
-  const display = format ? format(value) : String(value);
   const atMin = value <= min;
 
   return (
@@ -47,12 +45,12 @@ export function Stepper({ label, value, step, min = 0, unit, format, onChange }:
           onPointerDown={() => startHold(-1)}
           onPointerUp={stopHold}
           onPointerLeave={stopHold}
-          aria-label={`${label} を減らす`}
+          aria-label={`${label} を ${step}${unit} 減らす`}
         >
           −
         </button>
         <div className="val">
-          {display}
+          {value}
           <span className="unit">{unit}</span>
         </div>
         <button
@@ -60,7 +58,7 @@ export function Stepper({ label, value, step, min = 0, unit, format, onChange }:
           onPointerDown={() => startHold(1)}
           onPointerUp={stopHold}
           onPointerLeave={stopHold}
-          aria-label={`${label} を増やす`}
+          aria-label={`${label} を ${step}${unit} 増やす`}
         >
           +
         </button>

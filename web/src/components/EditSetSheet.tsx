@@ -10,7 +10,7 @@ import { formatDateJst, formatDuration, minutesToDurationSec, secondsToMinutes }
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Stepper } from "./Stepper";
 import { WeightModeSegment } from "./WeightModeSegment";
-import { weightStepKg, weightStepLabel } from "../weightStep";
+import { weightStepKg } from "../weightStep";
 import type { TodayEntry } from "../types";
 
 type Props = {
@@ -94,14 +94,7 @@ export function EditSetSheet({ entry, exerciseName, performedOn, onSaved, onClos
                 <div className="stepper-label">現在の記録</div>
                 <div className="bodyweight-note">{formatDuration(entry.durationSec ?? 0)}</div>
               </div>
-              <Stepper
-                label="時間 (分刻み)"
-                value={durationMin}
-                step={1}
-                min={1}
-                unit="分"
-                onChange={setDurationMin}
-              />
+              <Stepper label="時間" value={durationMin} step={1} min={1} unit="分" onChange={setDurationMin} />
             </>
           ) : isBodyweight ? (
             <WeightModeSegment
@@ -117,7 +110,7 @@ export function EditSetSheet({ entry, exerciseName, performedOn, onSaved, onClos
             </div>
           ) : (
             <Stepper
-              label={weightStepLabel(entry.equipment)}
+              label="重量"
               value={weightKg}
               step={weightStepKg(entry.equipment)}
               min={0}
@@ -126,7 +119,7 @@ export function EditSetSheet({ entry, exerciseName, performedOn, onSaved, onClos
             />
           )}
           {!isDuration && (
-            <Stepper label="レップ (1刻み)" value={reps} step={1} min={1} unit="回" onChange={setReps} />
+            <Stepper label="レップ" value={reps} step={1} min={1} unit="回" onChange={setReps} />
           )}
 
           {error && <div className="error-note">{error}</div>}

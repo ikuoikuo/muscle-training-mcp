@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { snapToStep, weightStepKg, weightStepLabel } from "../../web/src/weightStep";
+import { snapToStep, weightStepKg } from "../../web/src/weightStep";
 
 describe("weightStepKg", () => {
   it("keeps barbells on 2.5kg because plates come in pairs of 1.25kg", () => {
@@ -16,11 +16,6 @@ describe("weightStepKg", () => {
     expect(weightStepKg("チューブ")).toBe(1);
     expect(weightStepKg(null)).toBe(1);
     expect(weightStepKg(undefined)).toBe(1);
-  });
-
-  it("shows the step in the label so the user knows what one tap does", () => {
-    expect(weightStepLabel("barbell")).toBe("重量 (kg・2.5刻み)");
-    expect(weightStepLabel("dumbbell")).toBe("重量 (kg・1刻み)");
   });
 });
 
