@@ -141,7 +141,7 @@ export function Record() {
           </label>
         ) : (
           // 一度開いたら当日に戻っても閉じない。選択中の日付が見えなくなる方が、違う日に
-          // 記録する誤操作のリスクを上げる（デザイナー指摘, FUJ-792）。
+          // 記録する誤操作のリスクを上げる（デザイナー指摘, FUJ-793）。
           <button type="button" className="history-link" onClick={() => setShowDatePicker(true)}>
             別の日に記録する
           </button>

@@ -61,7 +61,7 @@ function ConnectGuide({ mcpUrl }: { mcpUrl: string }) {
         </li>
       </ol>
 
-      <h2>4. 動作確認</h2>
+      <h2>3. 動作確認</h2>
       <p>Claude に話しかけて、次の2つが返れば接続できています。</p>
       <ul>
         <li>「ベンチプレス80kg 5回やった」 → 記録された旨が返る</li>
@@ -71,7 +71,7 @@ function ConnectGuide({ mcpUrl }: { mcpUrl: string }) {
       <details>
         <summary>うまくいかないとき・スマホでの利用について</summary>
 
-        <h2>3. スマホの Claude アプリで使う</h2>
+        <h2>スマホの Claude アプリで使う</h2>
         <p>
           スマホ側で改めて追加する必要はありません。コネクタは claude.ai の<strong>アカウント単位</strong>で登録されるため、同じアカウントでアプリにログインすればコネクタ一覧に出てきます（会話ごとに ON にする操作が必要な場合があります）。
         </p>
