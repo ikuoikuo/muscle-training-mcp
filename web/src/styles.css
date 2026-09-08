@@ -630,6 +630,25 @@ button {
   text-align: left;
 }
 
+/* 種目名だけでなくグループのカード全体（セット行の周りの余白）をタップ判定にする（FUJ-796）。
+   セット行は button なので入れ子にはできないため、ヘッダー button の ::after をカード全面に
+   広げ、セット行側は position で上に載せて自分のタップを取り戻す。`.set-row .trash::after`
+   と同じ「見えない当たり判定を広げる」手。 */
+.set-group {
+  position: relative;
+}
+
+.group-header::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+/* ::after より DOM 順で後ろにある positioned 要素なので、z-index なしで上に載る */
+.group-body .set-row {
+  position: relative;
+}
+
 .group-header .ex-name {
   font-size: 15px;
   font-weight: 700;
@@ -665,10 +684,13 @@ button {
   background: var(--surface-2);
 }
 
-/* 同上（FUJ-789 と同じ詳細度の事情）。`.group-current .group-header` が2クラス分なので
-   `.group-header:active` 単体では打ち勝てない */
+/* カード全体が当たり判定なので、押下フィードバックもカード全体に出す。指が余白にあるのに
+   ヘッダーだけ光ると反応した場所が分からない。:has() 非対応ブラウザではヘッダーだけ光る
+   （動作自体は変わらない）。詳細度は FUJ-789 と同じ事情で `.group-current` 側に勝つ必要がある */
 .group-header:active,
-.group-current .group-header:active {
+.group-current .group-header:active,
+.set-group:has(.group-header:active) .group-header,
+.set-group:has(.group-header:active) .group-body {
   background: var(--surface-2);
 }
 
