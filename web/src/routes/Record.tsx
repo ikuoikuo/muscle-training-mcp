@@ -208,7 +208,7 @@ export function Record() {
             const sortedEntries = group.entries.slice().sort((a, b) => a.setIndex - b.setIndex);
             return (
               <div
-                className={exercise?.id === group.exerciseId ? "group-current" : undefined}
+                className={`set-group${exercise?.id === group.exerciseId ? " group-current" : ""}`}
                 key={group.exerciseId}
               >
                 <button
