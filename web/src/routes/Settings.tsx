@@ -1,11 +1,7 @@
-import { useState } from "react";
 import { BottomTabBar } from "../components/BottomTabBar";
 import type { SessionUser } from "../types";
 
-type Tab = "account" | "connect";
-
 export function Settings({ user }: { user?: SessionUser }) {
-  const [tab, setTab] = useState<Tab>("account");
   // MCP の URL は開いているドメインから組み立てる（デプロイ先が変わっても貼る URL がずれない）。
   const mcpUrl = `${window.location.origin}/mcp`;
 
@@ -14,22 +10,9 @@ export function Settings({ user }: { user?: SessionUser }) {
       <div className="topbar">
         <div className="title">設定</div>
       </div>
-      <div className="segmented">
-        <button
-          className={`segment ${tab === "account" ? "active" : ""}`}
-          onClick={() => setTab("account")}
-        >
-          アカウント
-        </button>
-        <button
-          className={`segment ${tab === "connect" ? "active" : ""}`}
-          onClick={() => setTab("connect")}
-        >
-          接続方法
-        </button>
-      </div>
       <div className="scroll">
-        {tab === "account" ? <Account user={user} /> : <ConnectGuide mcpUrl={mcpUrl} />}
+        <Account user={user} />
+        <ConnectGuide mcpUrl={mcpUrl} />
       </div>
       <BottomTabBar />
     </div>
@@ -77,29 +60,33 @@ function ConnectGuide({ mcpUrl }: { mcpUrl: string }) {
           「接続」を押すと Google ログインに移るので、<strong>記録に使う Google アカウント</strong>でログインする
         </li>
       </ol>
-      <p>無料プランでもカスタムコネクタは1つまで使えるので、プランの変更は不要です。</p>
 
-      <h2>3. スマホの Claude アプリで使う</h2>
-      <p>
-        スマホ側で改めて追加する必要はありません。コネクタは claude.ai の<strong>アカウント単位</strong>で登録されるため、同じアカウントでアプリにログインすればコネクタ一覧に出てきます（会話ごとに ON にする操作が必要な場合があります）。
-      </p>
-
-      <h2>4. 動作確認</h2>
+      <h2>3. 動作確認</h2>
       <p>Claude に話しかけて、次の2つが返れば接続できています。</p>
       <ul>
         <li>「ベンチプレス80kg 5回やった」 → 記録された旨が返る</li>
         <li>「ベンチプレス80kg 何回できる？」 → 「5回」と返る</li>
       </ul>
 
-      <h2>うまくいかないとき</h2>
-      <ul>
-        <li>
-          <strong>ログインが 403 で止まる</strong> — Google アカウントのメールアドレスが未確認の場合だけ拒否されます。Google 側でアドレスの確認を済ませてからログインし直してください。
-        </li>
-        <li>
-          <strong>スマホのコネクタ一覧に出てこない</strong> — claude.ai と同じアカウントでログインしているか確認し、上記2の手順を claude.ai（ブラウザ）から行ってください。
-        </li>
-      </ul>
+      <details>
+        <summary>うまくいかないとき・スマホでの利用について</summary>
+
+        <h2>スマホの Claude アプリで使う</h2>
+        <p>
+          スマホ側で改めて追加する必要はありません。コネクタは claude.ai の<strong>アカウント単位</strong>で登録されるため、同じアカウントでアプリにログインすればコネクタ一覧に出てきます（会話ごとに ON にする操作が必要な場合があります）。
+        </p>
+        <p>無料プランでもカスタムコネクタは1つまで使えるので、プランの変更は不要です。</p>
+
+        <h2>うまくいかないとき</h2>
+        <ul>
+          <li>
+            <strong>ログインが 403 で止まる</strong> — Google アカウントのメールアドレスが未確認の場合だけ拒否されます。Google 側でアドレスの確認を済ませてからログインし直してください。
+          </li>
+          <li>
+            <strong>スマホのコネクタ一覧に出てこない</strong> — claude.ai と同じアカウントでログインしているか確認し、上記2の手順を claude.ai（ブラウザ）から行ってください。
+          </li>
+        </ul>
+      </details>
 
       <p>
         <a href="/privacy">プライバシーについて</a>

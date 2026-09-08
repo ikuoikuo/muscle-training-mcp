@@ -82,7 +82,6 @@ export function ExercisePickerSheet({ onSelect, onClose }: Props) {
             {listed.map((ex) => (
               <button key={ex.id} className="sheet-item" onClick={() => onSelect(ex)}>
                 <span>{ex.name}</span>
-                <span className="equip">{ex.equipment === "bodyweight" ? "自重" : ex.equipment}</span>
               </button>
             ))}
             {listed.length === 0 && (

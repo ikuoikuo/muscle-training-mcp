@@ -32,7 +32,7 @@ export function WeightModeSegment({ mode, onModeChange, kg, onKgChange }: Props)
       </div>
       {mode !== "body" && (
         <Stepper
-          label={`${mode === "assist" ? "補助" : "加重"} (kg・2.5刻み)`}
+          label={mode === "assist" ? "補助" : "加重"}
           value={kg}
           step={2.5}
           min={2.5}

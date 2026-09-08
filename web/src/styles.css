@@ -102,12 +102,6 @@ button {
   font-weight: 700;
 }
 
-.topbar .sub {
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--text-2);
-}
-
 @keyframes spin {
   to {
     transform: rotate(360deg);
@@ -198,34 +192,6 @@ button {
   color: var(--primary-text);
 }
 
-/* 設定画面の中で「接続方法 / アカウント」を切り替える。iOS の segmented control 風。 */
-.segmented {
-  flex: none;
-  display: flex;
-  gap: var(--sp-1);
-  margin: 0 var(--sp-4);
-  padding: 3px;
-  background: var(--surface);
-  border-radius: var(--radius-s);
-}
-
-.segment {
-  flex: 1;
-  min-height: 44px;
-  border: none;
-  background: none;
-  border-radius: 6px;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--text-2);
-}
-
-.segment.active {
-  background: var(--bg);
-  color: var(--primary-text);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
-}
-
 /* 設定画面の説明文。読み物なので行間を広めに取る。 */
 .prose {
   display: flex;
@@ -266,6 +232,18 @@ button {
 }
 
 .prose a {
+  color: var(--primary-text);
+}
+
+.prose details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.prose summary {
+  font-size: 14px;
+  font-weight: 700;
   color: var(--primary-text);
 }
 
@@ -651,12 +629,6 @@ button {
   font-weight: 700;
 }
 
-.group-header .count {
-  font-size: 12px;
-  color: var(--text-2);
-  font-variant-numeric: tabular-nums;
-}
-
 .group-body {
   background: var(--surface);
   border-radius: 0 0 var(--radius-m) var(--radius-m);
@@ -864,7 +836,6 @@ button {
 .sheet-item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   padding: var(--sp-3) var(--sp-3);
   border-radius: var(--radius-s);
   border: none;
@@ -877,12 +848,6 @@ button {
 
 .sheet-item:active {
   background: var(--surface);
-}
-
-.sheet-item .equip {
-  font-size: 11px;
-  color: var(--text-3);
-  font-weight: 400;
 }
 
 .sheet-add-form {

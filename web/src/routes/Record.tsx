@@ -8,7 +8,7 @@ import { Stepper } from "../components/Stepper";
 import { WeightModeSegment } from "../components/WeightModeSegment";
 import { DEFAULT_MODE_KG, modeFromWeightKg, weightKgFromMode, type WeightMode } from "../bodyweightMode";
 import { formatDateJst, formatSetValue, minutesToDurationSec, secondsToMinutes, todayJst } from "../format";
-import { snapToStep, weightStepKg, weightStepLabel } from "../weightStep";
+import { snapToStep, weightStepKg } from "../weightStep";
 import type { Exercise, TodayEntry } from "../types";
 import { groupByExercise } from "./History";
 
@@ -26,6 +26,7 @@ export function Record() {
   const [performedOn, setPerformedOn] = useState(todayJst());
   const [entries, setEntries] = useState<TodayEntry[]>([]);
   const [showPicker, setShowPicker] = useState(false);
+  const [showDatePicker, setShowDatePicker] = useState(false);
   const [editingEntry, setEditingEntry] = useState<TodayEntry | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
@@ -122,25 +123,29 @@ export function Record() {
     <div className="app-shell">
       <div className="topbar">
         <div className="title">記録</div>
-        <div className="sub">
-          {formatDateJst(performedOn)}
-          {isToday && "・今日"}
-        </div>
       </div>
       <PullToRefresh onRefresh={() => refreshDay(performedOn)}>
-        <label className="date-field">
-          記録日
-          <input
-            type="date"
-            value={performedOn}
-            max={today}
-            onChange={(e) => {
-              // An empty value means the picker was cleared — keep the last valid date rather
-              // than sending "" to the API.
-              if (e.target.value) setPerformedOn(e.target.value);
-            }}
-          />
-        </label>
+        {showDatePicker ? (
+          <label className="date-field">
+            記録日
+            <input
+              type="date"
+              value={performedOn}
+              max={today}
+              onChange={(e) => {
+                // An empty value means the picker was cleared — keep the last valid date rather
+                // than sending "" to the API.
+                if (e.target.value) setPerformedOn(e.target.value);
+              }}
+            />
+          </label>
+        ) : (
+          // 一度開いたら当日に戻っても閉じない。選択中の日付が見えなくなる方が、違う日に
+          // 記録する誤操作のリスクを上げる（デザイナー指摘, FUJ-793）。
+          <button type="button" className="history-link" onClick={() => setShowDatePicker(true)}>
+            別の日に記録する
+          </button>
+        )}
         <button className="field-btn" onClick={() => setShowPicker(true)}>
           {exercise ? exercise.name : "種目を選択"}
           <span className="chev">▾</span>
@@ -150,14 +155,7 @@ export function Record() {
           <>
             <div className="card">
               {isDuration ? (
-                <Stepper
-                  label="時間 (分刻み)"
-                  value={durationMin}
-                  step={1}
-                  min={1}
-                  unit="分"
-                  onChange={setDurationMin}
-                />
+                <Stepper label="時間" value={durationMin} step={1} min={1} unit="分" onChange={setDurationMin} />
               ) : isBodyweight ? (
                 <WeightModeSegment
                   mode={weightMode}
@@ -167,7 +165,7 @@ export function Record() {
                 />
               ) : (
                 <Stepper
-                  label={weightStepLabel(exercise.equipment)}
+                  label="重量"
                   value={weightKg}
                   step={weightStepKg(exercise.equipment)}
                   min={0}
@@ -176,7 +174,7 @@ export function Record() {
                 />
               )}
               {!isDuration && (
-                <Stepper label="レップ (1刻み)" value={reps} step={1} min={1} unit="回" onChange={setReps} />
+                <Stepper label="レップ" value={reps} step={1} min={1} unit="回" onChange={setReps} />
               )}
             </div>
 
@@ -203,7 +201,6 @@ export function Record() {
               >
                 <div className="group-header">
                   <span className="ex-name">{group.exerciseName}</span>
-                  <span className="count">{sortedEntries.length}セット</span>
                 </div>
                 <div className="group-body">
                   {sortedEntries.map((entry) => (
