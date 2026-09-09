@@ -1,4 +1,5 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
+import { holdDelayMs } from "../holdRepeat";
 import { snapToStep } from "../weightStep";
 
 type Props = {
@@ -11,26 +12,42 @@ type Props = {
 };
 
 export function Stepper({ label, value, step, min = 0, unit, onChange }: Props) {
-  const holdRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  function clamp(next: number): number {
-    return snapToStep(next, step, min);
-  }
-
-  function bump(direction: 1 | -1) {
-    onChange(clamp(value + direction * step));
-  }
-
-  function startHold(direction: 1 | -1) {
-    bump(direction);
-    holdRef.current = setInterval(() => bump(direction), 150);
-  }
+  const holdRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 連打中は親の再レンダーを待たずに自前で値を進める（setTimeout のクロージャに
+  // 古い value が焼き付いて、長押ししても 1 段しか動かないのを防ぐ）
+  const valueRef = useRef(value);
+  valueRef.current = value;
 
   function stopHold() {
     if (holdRef.current) {
-      clearInterval(holdRef.current);
+      clearTimeout(holdRef.current);
       holdRef.current = null;
     }
+  }
+
+  useEffect(() => stopHold, []);
+
+  function startHold(direction: 1 | -1) {
+    stopHold();
+    let tick = 0;
+
+    const bump = () => {
+      const next = snapToStep(valueRef.current + direction * step, step, min);
+      if (next === valueRef.current) return false; // 下限に張り付いたら連打を止める
+      valueRef.current = next;
+      onChange(next);
+      return true;
+    };
+
+    const schedule = () => {
+      holdRef.current = setTimeout(() => {
+        if (!bump()) return stopHold();
+        tick += 1;
+        schedule();
+      }, holdDelayMs(tick));
+    };
+
+    if (bump()) schedule();
   }
 
   const atMin = value <= min;
@@ -44,6 +61,7 @@ export function Stepper({ label, value, step, min = 0, unit, onChange }: Props) 
           disabled={atMin}
           onPointerDown={() => startHold(-1)}
           onPointerUp={stopHold}
+          onPointerCancel={stopHold}
           onPointerLeave={stopHold}
           aria-label={`${label} を ${step}${unit} 減らす`}
         >
@@ -57,6 +75,7 @@ export function Stepper({ label, value, step, min = 0, unit, onChange }: Props) 
           type="button"
           onPointerDown={() => startHold(1)}
           onPointerUp={stopHold}
+          onPointerCancel={stopHold}
           onPointerLeave={stopHold}
           aria-label={`${label} を ${step}${unit} 増やす`}
         >
