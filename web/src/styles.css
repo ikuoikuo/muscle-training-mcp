@@ -863,6 +863,21 @@ button {
   color: var(--text-3);
 }
 
+.sheet-close {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  border: none;
+  background: none;
+  font-size: 22px;
+  line-height: 1;
+  color: var(--text-2);
+  padding: 0;
+}
+
 .sheet-back {
   position: absolute;
   left: var(--sp-4);
@@ -947,10 +962,10 @@ button {
   color: #fff;
   border: none;
   border-radius: var(--radius-m);
-  height: 48px;
-  font-size: 15px;
+  height: 56px;
+  font-size: 17px;
   font-weight: 700;
-  flex: 1;
+  flex-shrink: 0;
 }
 
 .btn-plain {
@@ -958,8 +973,13 @@ button {
   color: var(--text-1);
   border: none;
   border-radius: var(--radius-m);
-  height: 48px;
-  font-size: 15px;
+  height: 56px;
+  font-size: 17px;
   font-weight: 700;
+  flex-shrink: 0;
+}
+
+/* flex: 1 は横並びのこのダイアログ専用。縦並びのシート内では高さが潰れる（FUJ-797） */
+.confirm-actions > button {
   flex: 1;
 }

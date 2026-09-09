@@ -83,7 +83,12 @@ export function EditSetSheet({ entry, exerciseName, performedOn, onSaved, onClos
     <>
       <div className="sheet-overlay" onClick={onClose}>
         <div className="sheet" onClick={(e) => e.stopPropagation()}>
-          <div className="sheet-title">セットを編集</div>
+          <div className="sheet-title">
+            セットを編集
+            <button className="sheet-close" onClick={onClose} aria-label="閉じる">
+              ×
+            </button>
+          </div>
           <div className="sheet-subtitle">
             {exerciseName}・{formatDateJst(performedOn)}
           </div>
