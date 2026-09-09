@@ -135,6 +135,10 @@ export function Record() {
     <div className="app-shell">
       <div className="topbar">
         <div className="title">記録</div>
+        <div className="sub">
+          {formatDateJst(performedOn)}
+          {isToday && "・今日"}
+        </div>
       </div>
       <PullToRefresh onRefresh={() => refreshDay(performedOn)}>
         {showDatePicker ? (
