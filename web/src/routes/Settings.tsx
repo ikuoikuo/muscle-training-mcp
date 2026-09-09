@@ -42,6 +42,9 @@ function ConnectGuide({ mcpUrl }: { mcpUrl: string }) {
         Claude をこのサービスに繋ぐと、チャットから「ベンチプレス80kg 5回やった」と話しかけるだけで記録できます。お使いの Google アカウントでそのまま接続できます。
       </p>
 
+      {/* 手順の実演。音声はなく字幕だけで進むので、無音のまま見られる。 */}
+      <video src="/claude-connector-guide.mp4" controls muted playsInline preload="metadata" />
+
       <h2>1. コネクタの URL</h2>
       <pre>{mcpUrl}</pre>
 

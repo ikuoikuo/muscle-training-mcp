@@ -237,6 +237,12 @@ button {
   word-break: break-all;
 }
 
+.prose video {
+  width: 100%;
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+}
+
 .prose a {
   color: var(--primary-text);
 }
