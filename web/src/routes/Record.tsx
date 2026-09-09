@@ -8,6 +8,7 @@ import { Stepper } from "../components/Stepper";
 import { WeightModeSegment } from "../components/WeightModeSegment";
 import { DEFAULT_MODE_KG, modeFromWeightKg, weightKgFromMode, type WeightMode } from "../bodyweightMode";
 import { formatDateJst, formatSetValue, minutesToDurationSec, secondsToMinutes, todayJst } from "../format";
+import { loadLastExercise, saveLastExercise } from "../lastExercise";
 import { snapToStep, weightStepKg } from "../weightStep";
 import type { Exercise, TodayEntry } from "../types";
 import { groupByExercise, type ExerciseGroup } from "./History";
@@ -40,6 +41,12 @@ export function Record() {
     refreshDay(performedOn);
   }, [performedOn]);
 
+  // タブを移動して戻ってきたら、直前に選んでいた種目を選び直す（FUJ-798）。
+  useEffect(() => {
+    const saved = loadLastExercise(sessionStorage);
+    if (saved) void handleSelectExercise(saved);
+  }, []);
+
   async function refreshDay(date: string) {
     const id = ++requestId.current;
     setRefreshError(null);
@@ -55,6 +62,7 @@ export function Record() {
 
   async function handleSelectExercise(ex: Exercise) {
     setExercise(ex);
+    saveLastExercise(ex, sessionStorage);
     setShowPicker(false);
     setError(null);
     const isBodyweight = ex.equipment === "bodyweight";
