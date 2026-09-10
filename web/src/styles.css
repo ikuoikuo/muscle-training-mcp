@@ -247,6 +247,20 @@ button {
   color: var(--primary-text);
 }
 
+/* claude.ai のコネクタ設定へ送る導線。上の .prose a の色指定に勝たせる。 */
+.prose a.btn-primary {
+  color: #fff;
+  text-decoration: none;
+}
+
+/* 読み飛ばすと詰まる注意書き（コネクタの追加はアプリからはできない等）。 */
+.prose .notice {
+  background: var(--primary-bg);
+  color: var(--primary-text);
+  border-radius: var(--radius-s);
+  padding: var(--sp-3);
+}
+
 .prose details {
   display: flex;
   flex-direction: column;
