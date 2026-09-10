@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { BottomTabBar } from "../components/BottomTabBar";
 import type { SessionUser } from "../types";
 
@@ -47,6 +48,7 @@ function ConnectGuide({ mcpUrl }: { mcpUrl: string }) {
 
       <h2>1. コネクタの URL</h2>
       <pre>{mcpUrl}</pre>
+      <CopyButton text={mcpUrl} />
 
       <h2>2. claude.ai で追加する</h2>
       <p>
@@ -95,5 +97,27 @@ function ConnectGuide({ mcpUrl }: { mcpUrl: string }) {
         <a href="/privacy">プライバシーについて</a>
       </p>
     </div>
+  );
+}
+
+// URL は手で選択しづらいので、ボタン一発でコピーできるようにする。
+// 結果はボタン自身のラベルで返す（トーストの仕組みはまだ無いため）。
+function CopyButton({ text }: { text: string }) {
+  const [state, setState] = useState<"idle" | "done" | "error">("idle");
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setState("done");
+    } catch {
+      setState("error");
+    }
+    setTimeout(() => setState("idle"), 2000);
+  }
+
+  return (
+    <button type="button" className="btn-secondary" onClick={copy}>
+      {state === "done" ? "コピーしました" : state === "error" ? "コピーできませんでした" : "URL をコピー"}
+    </button>
   );
 }
