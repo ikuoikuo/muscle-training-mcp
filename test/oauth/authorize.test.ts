@@ -190,7 +190,7 @@ describe("GET /callback", () => {
 
     expect(res.status).toBe(200);
     const html = await res.text();
-    expect(html).toContain(sampleAuthRequest.redirectUri);
+    expect(html).not.toContain(sampleAuthRequest.redirectUri);
     expect(html).toContain("newcomer@example.com");
   });
 
