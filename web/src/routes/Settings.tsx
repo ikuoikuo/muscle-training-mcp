@@ -51,15 +51,21 @@ function MuseConnectGuide({ mcpUrl }: { mcpUrl: string }) {
 
         <ol>
           <li>
-            Muse とのチャットで、MCP サーバーの URL を伝える
-            <pre>{mcpUrl}</pre>
-            <CopyButton text={mcpUrl} />
-            <p>例：「この MCP サーバーに接続して：{mcpUrl}」</p>
+            Muse とのチャットで、次のプロンプトをそのまま送る
+            <pre>{`この MCP サーバーに接続して：${mcpUrl}`}</pre>
+            <CopyButton text={`この MCP サーバーに接続して：${mcpUrl}`} label="プロンプトをコピー" />
           </li>
           <li>
             あとは Muse の案内に従って、ブラウザでログインとスコープの承認をすれば接続完了
           </li>
         </ol>
+
+        <h2>動作確認</h2>
+        <p>Muse に話しかけて、次の2つが返れば接続できています。</p>
+        <ul>
+          <li>「ベンチプレス80kg 5回やった」 → 記録された旨が返る</li>
+          <li>「ベンチプレス80kg 何回できる？」 → 「5回」と返る</li>
+        </ul>
       </div>
     </>
   );
@@ -149,7 +155,7 @@ function ClaudeConnectGuide({ mcpUrl }: { mcpUrl: string }) {
 
 // URL は手で選択しづらいので、ボタン一発でコピーできるようにする。
 // 結果はボタン自身のラベルで返す（トーストの仕組みはまだ無いため）。
-function CopyButton({ text }: { text: string }) {
+function CopyButton({ text, label = "URL をコピー" }: { text: string; label?: string }) {
   const [state, setState] = useState<"idle" | "done" | "error">("idle");
 
   async function copy() {
@@ -164,7 +170,7 @@ function CopyButton({ text }: { text: string }) {
 
   return (
     <button type="button" className="btn-secondary" onClick={copy}>
-      {state === "done" ? "コピーしました" : state === "error" ? "コピーできませんでした" : "URL をコピー"}
+      {state === "done" ? "コピーしました" : state === "error" ? "コピーできませんでした" : label}
     </button>
   );
 }
