@@ -16,7 +16,8 @@ export function Settings({ user }: { user?: SessionUser }) {
       </div>
       <div className="scroll">
         <Account user={user} />
-        <ConnectGuide mcpUrl={mcpUrl} />
+        <MuseConnectGuide mcpUrl={mcpUrl} />
+        <ClaudeConnectGuide mcpUrl={mcpUrl} />
       </div>
       <BottomTabBar />
     </div>
@@ -32,14 +33,39 @@ function Account({ user }: { user?: SessionUser }) {
       </div>
       <div className="prose">
         <p>
-          記録はこのアカウントに紐づいて保存されます。Claude から登録した記録とこの画面の記録は同じものです。
+          記録はこのアカウントに紐づいて保存されます。Claude や Muse から登録した記録とこの画面の記録は同じものです。
         </p>
       </div>
     </>
   );
 }
 
-function ConnectGuide({ mcpUrl }: { mcpUrl: string }) {
+function MuseConnectGuide({ mcpUrl }: { mcpUrl: string }) {
+  return (
+    <>
+      <div className="section-label">Muse と接続する</div>
+      <div className="prose">
+        <p>
+          Muse（パーソナル AI エージェント）からもこのサービスに繋げます。設定画面での登録作業はなく、チャットで頼むだけです。
+        </p>
+
+        <ol>
+          <li>
+            Muse とのチャットで、MCP サーバーの URL を伝える
+            <pre>{mcpUrl}</pre>
+            <CopyButton text={mcpUrl} />
+            <p>例：「この MCP サーバーに接続して：{mcpUrl}」</p>
+          </li>
+          <li>
+            あとは Muse の案内に従って、ブラウザでログインとスコープの承認をすれば接続完了
+          </li>
+        </ol>
+      </div>
+    </>
+  );
+}
+
+function ClaudeConnectGuide({ mcpUrl }: { mcpUrl: string }) {
   return (
     <>
       <div className="section-label">Claude と接続する</div>
